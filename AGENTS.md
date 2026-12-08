@@ -16,7 +16,7 @@ Apex FP runs inside its users' transactions and spends their governor limits: 10
 - **Don't build intermediate collections.** Build the result in its final type in one pass. Don't build a `List<Object>` or `Map<Object, ...>` and then copy it into a typed one. If you must copy, copy references, not records.
 - **Use as few map operations per record as possible.** Use `get`, then `put` only if the result is null, instead of `containsKey` + `put` + `get`.
 - **Allocate lazily and size sensibly.** Don't create collections that might go unused.
-- **Measure changes to hot paths.** Run `scripts/apex/benchmark.apex`, or your own anonymous Apex with `Limits.getCpuTime()` and `Limits.getHeapSize()` on a realistic volume (for example 10k in-memory records). Compare before and after in the same org, and report the numbers in the PR. `Limits.getHeapSize()` only reports live heap, so temporary allocations do not show up.
+- **Measure changes to hot paths.** Use anonymous Apex with `Limits.getCpuTime()` and `Limits.getHeapSize()` on a realistic volume (for example 10k in-memory records), and compare before and after in the same org. Report the numbers in the PR. `Limits.getHeapSize()` only reports live heap, so temporary allocations do not show up.
 
 ### 2. Keep the number of top-level classes low
 
