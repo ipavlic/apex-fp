@@ -1,6 +1,6 @@
-# Fn.IncompleteMatchFields
+# IncompleteMatchFields
 
-`Fn.IncompleteMatchFields` starts the fluent interface for building a [`Fn.MatchFields`](MatchFields). Adding a condition through methods on the `Fn.IncompleteMatchFields` yields a `Fn.MatchFields`, which is an [`SObjectPredicate`](SObjectPredicate). The process can be continued to add more field conditions.
+`IncompleteMatchFields` starts the fluent interface for building a [`MatchFields`](MatchFields). Adding a condition through methods on the `IncompleteMatchFields` yields a `MatchFields`, which is an [`SObjectPredicate`](SObjectPredicate). The process can be continued to add more field conditions.
 
 :::note Text case
 As in SOQL, text is compared case-insensitively by every condition: `equals('acme')` matches `Acme`, and so does `isIn(new Set<String>{ 'ACME' })`. Use [`caseSensitive`](#casesensitive) to compare a field's text exactly.
@@ -17,7 +17,7 @@ Makes the next condition compare text case-sensitively, with `String.equals` and
 **Signature**
 
 ```
-Fn.IncompleteMatchFields caseSensitive()
+IncompleteMatchFields caseSensitive()
 ```
 
 **Example**
@@ -35,12 +35,12 @@ Defines an equality comparison condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields equals(Object value)
+MatchFields equals(Object value)
 ```
 
 **Signature**
 ```
-Fn.MatchFields eq(Object value)
+MatchFields eq(Object value)
 ```
 ## notEquals (alias neq)
 
@@ -48,7 +48,7 @@ Defines an inequality comparison condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields notEquals(Object value)
+MatchFields notEquals(Object value)
 ```
 
 ## lessThan (alias lt)
@@ -57,7 +57,7 @@ Defines a less than comparison condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields lessThan(Object value)
+MatchFields lessThan(Object value)
 ```
 
 ## lessThanOrEquals (alias leq)
@@ -66,7 +66,7 @@ Defines a less than or equals condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields lessThanOrEquals(Object value)
+MatchFields lessThanOrEquals(Object value)
 ```
 
 ## greaterThan (alias gt)
@@ -75,7 +75,7 @@ Defines a greater than condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields greaterThan(Object value)
+MatchFields greaterThan(Object value)
 ```
 
 ## greaterThanOrEquals (alias geq)
@@ -84,7 +84,7 @@ Defines a greater than or equals condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields greaterThanOrEquals(Object value)
+MatchFields greaterThanOrEquals(Object value)
 ```
 
 ## hasValue
@@ -93,7 +93,7 @@ Defines a non-null condition for the current field.
 
 **Signature**
 ```
-Fn.MatchFields hasValue()
+MatchFields hasValue()
 ```
 
 ## isIn
@@ -104,12 +104,12 @@ String values are compared case-insensitively. A `Set<String>` or `List<String>`
 
 **Signature**
 ```
-Fn.MatchFields isIn(Object value)
+MatchFields isIn(Object value)
 ```
 
 ## isNotIn (alias `ntIn)
 
 **Signature**
 ```
-Fn.MatchFields isNotIn(Object value)
+MatchFields isNotIn(Object value)
 ```

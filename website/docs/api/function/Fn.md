@@ -2,10 +2,10 @@
 
 `Fn` is the main function factory providing access to function builders and predicates for working with SObjects.
 
-The functions and predicates are inner classes of `Fn`, such as `Fn.MatchFields`, `Fn.MapToSObject` and `Fn.ModifySObject`, so the library adds few class names to an org. Most code reaches them through `Fn.Match`, `Fn.MapTo` and `Fn.Modify` and never names them.
+`Fn.Match` is a `Fn.MatchSObject` and `Fn.NotNull` is a `Fn.SObjectNotNull`. Both are inner classes of `Fn`, so the library adds fewer class names to an org; code uses them through `Fn.Match` and `Fn.NotNull` and rarely names them.
 
 :::note Upgrading from 12.x
-These types were top-level classes before 13.0.0. Code that names them needs the `Fn.` prefix: `MatchFields` becomes `Fn.MatchFields`, and the same goes for `IncompleteMatchFields`, `MatchRecordFields`, `MatchSObject`, `MatchFieldCondition`, `BinaryOperation`, `MapToSObject`, `MapToObject`, `ModifySObject` and `SObjectNotNull`. `SObjectFieldReader` is replaced by [`Fn.path`](#path), and `PrimitiveComparer`, `SObjectStreamFilter`, `SObjectStreamMap` and `SObjectStreamRemove` are removed.
+`MatchSObject` and `SObjectNotNull` became `Fn.MatchSObject` and `Fn.SObjectNotNull`, and `MatchFieldCondition` and `BinaryOperation`, used with `MatchFields.addCondition`, became `Fn.MatchFieldCondition` and `Fn.BinaryOperation`. `SObjectFieldReader` is replaced by [`Fn.path`](#path). `PrimitiveComparer`, `SObjectStreamFilter`, `SObjectStreamMap` and `SObjectStreamRemove` are removed.
 :::
 
 ## NotNull
@@ -24,34 +24,34 @@ A static instance of [`Fn.MatchSObject`](MatchSObject) providing methods to buil
 
 ### Match.recordFields()
 
-Builds a [`Fn.MatchRecordFields`](MatchRecordFields) predicate that returns `true` when applied to a record which matches all fields defined on the `prototype` record. Fields that are not defined on the `prototype` are not checked for equality.
+Builds a [`MatchRecordFields`](MatchRecordFields) predicate that returns `true` when applied to a record which matches all fields defined on the `prototype` record. Fields that are not defined on the `prototype` are not checked for equality.
 
 **Signature**
 ```apex
-Fn.MatchRecordFields recordFields(SObject prototype)
+MatchRecordFields recordFields(SObject prototype)
 ```
 
 **Example**
 ```apex
-Fn.MatchRecordFields isMatch = Fn.Match.recordFields(new Account(Name = 'Foo'));
+MatchRecordFields isMatch = Fn.Match.recordFields(new Account(Name = 'Foo'));
 isMatch.call(new Account(Name = 'Foo', Description = 'Some description')); // true
 isMatch.call(new Account(Name = 'Bar')); // false
 ```
 
 ### Match.field()
 
-Starts the construction of a field criteria matching function by defining a field. The field can be defined as a `Schema.SObjectField` or given as a `String` relation. Returns an [`Fn.IncompleteMatchFields`](IncompleteMatchFields) which can be completed into a [`Fn.MatchFields`](MatchFields) by invoking comparison methods on it.
+Starts the construction of a field criteria matching function by defining a field. The field can be defined as a `Schema.SObjectField` or given as a `String` relation. Returns an [`IncompleteMatchFields`](IncompleteMatchFields) which can be completed into a [`MatchFields`](MatchFields) by invoking comparison methods on it.
 
 **Signature**
 ```apex
-Fn.IncompleteMatchFields field(Schema.SObjectField field)
-Fn.IncompleteMatchFields field(String fieldPath)
+IncompleteMatchFields field(Schema.SObjectField field)
+IncompleteMatchFields field(String fieldPath)
 ```
 
 **Example**
 ```apex
-Fn.MatchFields amountCheck = Fn.Match.field(Opportunity.Amount).lessThan(10000);
-Fn.MatchFields parentCheck = Fn.Match.field('Parent.Id').equals(accountId);
+MatchFields amountCheck = Fn.Match.field(Opportunity.Amount).lessThan(10000);
+MatchFields parentCheck = Fn.Match.field('Parent.Id').equals(accountId);
 ```
 
 ### Match.anyOf(), Match.allOf(), Match.noneOf()
@@ -96,11 +96,11 @@ List<Account> renamed = SObjectCollection.of(Trigger.new)
 
 ## Modify
 
-Returns a new [`Fn.ModifySObject`](ModifySObject) function builder for modifying SObject fields.
+Returns a new [`ModifySObject`](ModifySObject) function builder for modifying SObject fields.
 
 **Example**
 ```apex
-Fn.ModifySObject updateStatus = Fn.Modify.setField(Account.Status__c, 'Active');
+ModifySObject updateStatus = Fn.Modify.setField(Account.Status__c, 'Active');
 updateStatus.call(myAccount);
 ```
 
@@ -110,20 +110,20 @@ Returns a new mapping function to transform SObjects.
 
 ### MapTo(Schema.SObjectType)
 
-Returns a new [`Fn.MapToSObject`](MapToSObject) function for mapping SObjects to a different SObject type.
+Returns a new [`MapToSObject`](MapToSObject) function for mapping SObjects to a different SObject type.
 
 **Signature**
 ```apex
-Fn.MapToSObject MapTo(Schema.SObjectType type)
+MapToSObject MapTo(Schema.SObjectType type)
 ```
 
 ### MapTo(Type)
 
-Returns a new [`Fn.MapToObject`](MapToObject) function for mapping SObjects to custom Apex objects.
+Returns a new [`MapToObject`](MapToObject) function for mapping SObjects to custom Apex objects.
 
 **Signature**
 ```apex
-Fn.MapToObject MapTo(Type type)
+MapToObject MapTo(Type type)
 ```
 
 ## path

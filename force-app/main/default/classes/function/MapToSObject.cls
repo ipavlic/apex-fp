@@ -1,0 +1,107 @@
+public with sharing class MapToSObject implements SObjectToSObjectFunction {
+	private final Schema.SObjectType type;
+	private final Map<String, Object> fieldValues = new Map<String, Object>();
+	private final Map<String, String> fieldMappings = new Map<String, String>();
+
+	// frozen views of fieldValues and fieldMappings for call(); rebuilt lazily after any builder change
+	private Boolean frozen = false;
+	// record holding every constant value; call() clones it, which is cheaper than a put per constant
+	private SObject prototype;
+	private List<String> mappingTargets;
+	private List<Fn.FieldPath> mappingSources;
+	private Integer mappingCount;
+
+	public MapToSObject(Schema.SObjectType type) {
+		this.type = type;
+	}
+
+	public MapToSObject mapField(String targetFieldName, String sourceFieldRelation) {
+		this.fieldMappings.put(targetFieldName, sourceFieldRelation);
+		this.frozen = false;
+		return this;
+	}
+
+	public MapToSObject mapField(Schema.SObjectField targetField, String sourceFieldRelation) {
+		return mapField(targetField.getDescribe().getName(), sourceFieldRelation);
+	}
+
+	public MapToSObject mapField(Schema.SObjectField targetField, Schema.SObjectField sourceField) {
+		return mapField(targetField.getDescribe().getName(), sourceField.getDescribe().getName());
+	}
+
+	public MapToSObject mapFields(Map<Schema.SObjectField, Schema.SObjectField> fieldMappings) {
+		for (Schema.SObjectField targetField : fieldMappings.keySet()) {
+			Schema.SObjectField sourceField = fieldMappings.get(targetField);
+			mapField(targetField, sourceField);
+		}
+		return this;
+	}
+
+	public MapToSObject mapFields(Map<Schema.SObjectField, String> fieldMappings) {
+		for (Schema.SObjectField targetField : fieldMappings.keySet()) {
+			String sourceFieldRelation = fieldMappings.get(targetField);
+			mapField(targetField, sourceFieldRelation);
+		}
+		return this;
+	}
+
+	public MapToSObject setField(String fieldName, Object value) {
+		this.fieldValues.put(fieldName, value);
+		this.frozen = false;
+		return this;
+	}
+
+	public MapToSObject setField(Schema.SObjectField field, Object value) {
+		return setField(field.getDescribe().getName(), value);
+	}
+
+	public MapToSObject setFields(Map<Schema.SObjectField, Object> fieldValues) {
+		for (Schema.SObjectField field : fieldValues.keySet()) {
+			this.fieldValues.put(field.getDescribe().getName(), fieldValues.get(field));
+		}
+		this.frozen = false;
+		return this;
+	}
+
+	public MapToSObject setFields(SObject prototype) {
+		this.fieldValues.putAll(prototype.getPopulatedFieldsAsMap());
+		this.frozen = false;
+		return this;
+	}
+
+	private void freeze() {
+		this.prototype = null;
+		if (!this.fieldValues.isEmpty()) {
+			this.prototype = this.type.newSObject();
+			for (String name : this.fieldValues.keySet()) {
+				Object value = this.fieldValues.get(name);
+				// related records (e.g. Account on a Contact) must be set with putSObject
+				if (value instanceof SObject) {
+					this.prototype.putSObject(name, (SObject) value);
+				} else {
+					this.prototype.put(name, value);
+				}
+			}
+		}
+
+		this.mappingTargets = new List<String>(this.fieldMappings.keySet());
+		this.mappingCount = this.mappingTargets.size();
+		this.mappingSources = new Fn.FieldPath[this.mappingCount];
+		for (Integer i = 0; i < this.mappingCount; i++) {
+			this.mappingSources[i] = Fn.path(this.fieldMappings.get(this.mappingTargets[i]));
+		}
+		this.frozen = true;
+	}
+
+	public SObject call(SObject record) {
+		if (!this.frozen) {
+			freeze();
+		}
+		// shallow clone keeping the Id: related records are shared, as they were when set directly
+		SObject mapped = this.prototype == null ? this.type.newSObject() : this.prototype.clone(true, false);
+		for (Integer i = 0; i < this.mappingCount; i++) {
+			mapped.put(this.mappingTargets[i], this.mappingSources[i].read(record));
+		}
+		return mapped;
+	}
+}

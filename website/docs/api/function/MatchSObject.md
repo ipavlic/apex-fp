@@ -8,37 +8,37 @@
 
 ```apex
 // Field-based matching
-Fn.MatchFields highValue = Fn.Match.field(Opportunity.Amount).greaterThan(100000);
+MatchFields highValue = Fn.Match.field(Opportunity.Amount).greaterThan(100000);
 
 // Record-based matching
-Fn.MatchRecordFields prototype = Fn.Match.recordFields(new Account(Status__c = 'Active'));
+MatchRecordFields prototype = Fn.Match.recordFields(new Account(Status__c = 'Active'));
 ```
 
 ## recordFields()
 
-Creates a [`Fn.MatchRecordFields`](MatchRecordFields) predicate that matches SObjects based on a prototype record. Only fields that are set on the prototype are compared.
+Creates a [`MatchRecordFields`](MatchRecordFields) predicate that matches SObjects based on a prototype record. Only fields that are set on the prototype are compared.
 
 **Signature**
 ```apex
-Fn.MatchRecordFields recordFields(SObject prototype)
+MatchRecordFields recordFields(SObject prototype)
 ```
 
 **Example**
 ```apex
 // Match accounts with specific name
-Fn.MatchRecordFields matcher = Fn.Match.recordFields(new Account(Name = 'Acme Corp'));
+MatchRecordFields matcher = Fn.Match.recordFields(new Account(Name = 'Acme Corp'));
 matcher.call(new Account(Name = 'Acme Corp', Industry = 'Tech')); // true
 matcher.call(new Account(Name = 'Other Corp')); // false
 ```
 
 ## field()
 
-Starts building a field criteria matching predicate. Returns an [`Fn.IncompleteMatchFields`](IncompleteMatchFields) that must be completed by specifying a comparison operation.
+Starts building a field criteria matching predicate. Returns an [`IncompleteMatchFields`](IncompleteMatchFields) that must be completed by specifying a comparison operation.
 
 **Signature**
 ```apex
-Fn.IncompleteMatchFields field(Schema.SObjectField field)
-Fn.IncompleteMatchFields field(String fieldPath)
+IncompleteMatchFields field(Schema.SObjectField field)
+IncompleteMatchFields field(String fieldPath)
 ```
 
 **Parameters**
@@ -48,12 +48,12 @@ Fn.IncompleteMatchFields field(String fieldPath)
 **Example**
 ```apex
 // Using Schema.SObjectField
-Fn.MatchFields largeDeals = Fn.Match.field(Opportunity.Amount).greaterThan(50000);
+MatchFields largeDeals = Fn.Match.field(Opportunity.Amount).greaterThan(50000);
 
 // Using string field path with relationships
-Fn.MatchFields accountCheck = Fn.Match.field('Account.Industry').equals('Technology');
+MatchFields accountCheck = Fn.Match.field('Account.Industry').equals('Technology');
 
 // Chaining multiple conditions
-Fn.MatchFields complex = Fn.Match.field(Opportunity.Amount).greaterThan(10000)
+MatchFields complex = Fn.Match.field(Opportunity.Amount).greaterThan(10000)
     .also(Opportunity.StageName).equals('Closed Won');
 ```
