@@ -95,14 +95,6 @@ void forEach(SObjectFunction fn)
 SObjectStream mapAll(SObjectToSObjectFunction fn)
 ```
 
-## mapSome
-
-**Signature**
-
-```
-SObjectStream mapSome(SObjectPredicate predicate, SObjectToSObjectFunction fn)
-```
-
 ## remove
 
 Returns a stream consisting of the elements of this stream that do not match the given `predicate`.
@@ -113,6 +105,42 @@ Returns a stream consisting of the elements of this stream that do not match the
 SObjectStream remove(SObjectPredicate predicate)
 ```
 **Example**
+
+## take
+
+Limits the stream to its first `n` records. Records past the limit are never read from upstream stages, so earlier `mapAll` functions do not run on them. Throws an `IllegalArgumentException` when `n` is negative.
+
+**Signature**
+```
+SObjectStream take(Integer n)
+```
+
+## takeWhile
+
+Passes records through while they satisfy `predicate`, and ends the stream at the first record that does not.
+
+**Signature**
+```
+SObjectStream takeWhile(SObjectPredicate predicate)
+```
+
+**Example**
+```
+List<SObject> leading = SObjectStream.of(sortedOpportunities)
+	.takeWhile(Fn.Match.field(Opportunity.Amount).greaterThan(100000))
+	.toList();
+```
+
+## iterator
+
+`SObjectStream` is `Iterable<SObject>`, so it can be used directly in a `for` loop or passed to `SObjectCollection.of`. A stream can be consumed only once.
+
+**Example**
+```
+for (SObject record : SObjectStream.of(accounts).filter(Fn.Match.field(Account.Type).equals('Customer'))) {
+	// ...
+}
+```
 
 ## toList
 

@@ -71,4 +71,43 @@ private class OptionalDoubleTest {
 	private static void emptyIsNotPresent() {
 		System.Assert.isFalse(OptionalDouble.empty().isPresent());
 	}
+
+	private class FallbackSupplier implements OptionalDouble.Supplier {
+		public Integer calls = 0;
+		public Double call() {
+			calls++;
+			return 42;
+		}
+	}
+
+	private class Recorder implements OptionalDouble.Consumer {
+		public List<Double> seen = new List<Double>();
+		public void call(Double value) {
+			seen.add(value);
+		}
+	}
+
+	@IsTest
+	private static void isEmptyIsOppositeOfIsPresent() {
+		System.Assert.isTrue(OptionalDouble.empty().isEmpty());
+		System.Assert.isFalse(OptionalDouble.of(1).isEmpty());
+	}
+
+	@IsTest
+	private static void orElseGetOnlyCallsSupplierWhenEmpty() {
+		FallbackSupplier supplier = new FallbackSupplier();
+		System.Assert.areEqual(1, OptionalDouble.of(1).orElseGet(supplier));
+		System.Assert.areEqual(0, supplier.calls);
+		System.Assert.areEqual(42, OptionalDouble.empty().orElseGet(supplier));
+		System.Assert.areEqual(1, supplier.calls);
+	}
+
+	@IsTest
+	private static void ifPresentOnlyCallsConsumerWhenPresent() {
+		Recorder recorder = new Recorder();
+		OptionalDouble.empty().ifPresent(recorder);
+		System.Assert.isTrue(recorder.seen.isEmpty());
+		OptionalDouble.of(7).ifPresent(recorder);
+		System.Assert.areEqual(new List<Double>{7}, recorder.seen);
+	}
 }

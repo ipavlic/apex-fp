@@ -41,4 +41,26 @@ Returns a record when it is present, or throws `e` when it is not.
 SObject orElseThrow(Exception e)
 ```
 
+## isEmpty
 
+Returns `true` if there is no value.
+
+```
+Boolean isEmpty()
+```
+
+## orElseGet
+
+Returns the value if present, otherwise the result of `supplier`. Unlike `orElse`, the alternative is only computed when it is needed. `OptionalSObject.Supplier` declares a single method, `SObject call()`.
+
+```
+SObject orElseGet(OptionalSObject.Supplier supplier)
+```
+
+## ifPresent
+
+Calls `fn` with the value if it is present, and does nothing otherwise. `SObjectFunction` declares `void call(SObject record)`.
+
+```
+void ifPresent(SObjectFunction fn)
+```

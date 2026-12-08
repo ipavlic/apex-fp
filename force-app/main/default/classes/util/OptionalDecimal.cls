@@ -33,4 +33,33 @@ public with sharing class OptionalDecimal {
 	public Decimal get() {
 		return this.orElseThrow(new NoSuchElementException('No value present'));
 	}
+
+	public Boolean isEmpty() {
+		return this.value == null;
+	}
+
+	/**
+	 * Returns the value if present, otherwise the result of `supplier`. Unlike orElse, the
+	 * alternative is only computed when it is needed.
+	 */
+	public Decimal orElseGet(Supplier supplier) {
+		return this.value != null ? this.value : supplier.call();
+	}
+
+	/**
+	 * Calls `fn` with the value if it is present; does nothing otherwise.
+	 */
+	public void ifPresent(Consumer fn) {
+		if (this.value != null) {
+			fn.call(this.value);
+		}
+	}
+
+	public interface Supplier {
+		Decimal call();
+	}
+
+	public interface Consumer {
+		void call(Decimal value);
+	}
 }

@@ -1,7 +1,7 @@
 public with sharing class Fn {
 
-	public static SObjectNotNull NotNull = new SObjectNotNull();
-	public static MatchSObject Match = new MatchSObject();
+	public static final SObjectNotNull NotNull = new SObjectNotNull();
+	public static final MatchSObject Match = new MatchSObject();
 
 	public static ModifySObject Modify {
 		get {

@@ -827,4 +827,311 @@ private class SObjectCollectionTest {
 		System.Assert.areEqual('foo', result[0].name);
 		System.Assert.areEqual('bar', result[1].name);
 	}
+
+	@IsTest
+	private static void collectionIsIndependentOfSourceList() {
+		List<Account> accounts = new List<Account>{new Account(Name = 'Test1')};
+		SObjectCollection c = SObjectCollection.of(accounts);
+		accounts.add(new Account(Name = 'Test2'));
+		System.Assert.areEqual(1, c.size());
+	}
+
+	private class RecordIterable implements Iterable<SObject> {
+		private final List<SObject> records;
+		public RecordIterable(List<SObject> records) {
+			this.records = records;
+		}
+		public Iterator<SObject> iterator() {
+			return this.records.iterator();
+		}
+	}
+
+	@IsTest
+	private static void collectionCanBeBuiltFromNonListIterable() {
+		SObjectCollection c = SObjectCollection.of(new RecordIterable(new List<SObject>{
+			new Account(Name = 'Test1'),
+			new Account(Name = 'Test2')
+		}));
+		System.Assert.areEqual(2, c.size());
+		System.Assert.areEqual('Test2', c.pluckStrings(Account.Name)[1]);
+	}
+
+	@IsTest
+	private static void chainedOperationsDoNotAffectEachOther() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		SObjectCollection ok = c.filter(Fn.Match.field(Account.Name).equals('Ok'));
+		SObjectCollection wrong = c.remove(Fn.Match.field(Account.Name).equals('Ok'));
+		System.Assert.areEqual(4, c.size());
+		System.Assert.areEqual(2, ok.size());
+		System.Assert.areEqual(2, wrong.size());
+	}
+
+	@IsTest
+	private static void pickSkipsNamesThatAreNotFields() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>{
+			new Account(Name = 'Test1', AnnualRevenue = 100)
+		});
+		verifyNamePick(c.pick(new Set<String>{'Name', 'NotAField__c', 'Account.Name'}));
+	}
+
+	@IsTest
+	private static void pickDoesNotIncludeUnsetFields() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>{
+			new Account(Name = 'Test1'),
+			new Account(Name = 'Test2', AnnualRevenue = 100)
+		});
+		List<Account> picked = c.pick(new Set<String>{'Name', 'AnnualRevenue'}).asList();
+		System.Assert.isFalse(picked[0].isSet('AnnualRevenue'));
+		System.Assert.areEqual(100, picked[1].AnnualRevenue);
+	}
+
+	@IsTest
+	private static void pluckFromEmptyCollectionIsEmpty() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>());
+		System.Assert.isTrue(c.pluckStrings(Account.Name).isEmpty());
+		System.Assert.isTrue(c.pluckStrings('Name').isEmpty());
+		System.Assert.isTrue(c.pluckIds().isEmpty());
+	}
+
+	@IsTest
+	private static void groupByPutsRecordsWithSameKeyTogether() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		Map<String, List<SObject>> grouped = c.groupByStrings(Account.Name);
+		System.Assert.areEqual(2, grouped.size());
+		System.Assert.areEqual(2, grouped.get('Ok').size());
+		System.Assert.areEqual(2, grouped.get('Wrong').size());
+	}
+
+	@IsTest
+	private static void differenceWithEmptyOrNullOtherReturnsAllRecords() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>{
+			new Account(Id = TestUtility.getFakeId(Account.SObjectType), Name = 'Foo'),
+			new Account(Id = TestUtility.getFakeId(Account.SObjectType), Name = 'Bar')
+		});
+		Set<Schema.SObjectField> fields = new Set<Schema.SObjectField>{Account.Name};
+		System.Assert.areEqual(2, c.difference(SObjectCollection.of(new List<Account>()), fields).size());
+		System.Assert.areEqual(2, c.difference(null, fields).size());
+	}
+
+	@IsTest
+	private static void differenceOfEmptyCollectionIsEmpty() {
+		SObjectCollection empty = SObjectCollection.of(new List<Account>());
+		SObjectCollection other = SObjectCollection.of(new List<Account>{
+			new Account(Id = TestUtility.getFakeId(Account.SObjectType), Name = 'Foo')
+		});
+		System.Assert.isTrue(empty.difference(other, new Set<Schema.SObjectField>{Account.Name}).isEmpty());
+		System.Assert.isTrue(empty.difference(empty, new Set<Schema.SObjectField>{Account.Name}).isEmpty());
+	}
+
+	private class CountingPredicate implements SObjectPredicate {
+		private final SObjectPredicate wrapped;
+		public Integer calls = 0;
+		public CountingPredicate(SObjectPredicate wrapped) {
+			this.wrapped = wrapped;
+		}
+		public Boolean call(SObject record) {
+			calls++;
+			return wrapped.call(record);
+		}
+	}
+
+	@IsTest
+	private static void anyAllNone() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		SObjectPredicate isOk = Fn.Match.field(Account.Name).equals('Ok');
+		SObjectPredicate isMissing = Fn.Match.field(Account.Name).equals('Missing');
+		SObjectPredicate hasName = Fn.Match.field(Account.Name).hasValue();
+
+		System.Assert.isTrue(c.any(isOk));
+		System.Assert.isFalse(c.any(isMissing));
+		System.Assert.isTrue(c.all(hasName));
+		System.Assert.isFalse(c.all(isOk));
+		System.Assert.isTrue(c.none(isMissing));
+		System.Assert.isFalse(c.none(isOk));
+	}
+
+	@IsTest
+	private static void anyAllNoneOnEmptyCollection() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>());
+		System.Assert.isFalse(c.any(Fn.NotNull));
+		System.Assert.isTrue(c.all(Fn.NotNull));
+		System.Assert.isTrue(c.none(Fn.NotNull));
+	}
+
+	@IsTest
+	private static void anyAndAllStopAtFirstDecisiveRecord() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		CountingPredicate anyOk = new CountingPredicate(Fn.Match.field(Account.Name).equals('Ok'));
+		c.any(anyOk);
+		System.Assert.areEqual(1, anyOk.calls);
+
+		CountingPredicate allOk = new CountingPredicate(Fn.Match.field(Account.Name).equals('Ok'));
+		c.all(allOk);
+		System.Assert.areEqual(2, allOk.calls);
+	}
+
+	@IsTest
+	private static void countCountsMatchingRecords() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		System.Assert.areEqual(2, c.count(Fn.Match.field(Account.Name).equals('Ok')));
+		System.Assert.areEqual(0, c.count(Fn.Match.field(Account.Name).equals('Missing')));
+		System.Assert.areEqual(0, SObjectCollection.of(new List<Account>()).count(Fn.NotNull));
+	}
+
+	@IsTest
+	private static void firstReturnsFirstRecordOrEmpty() {
+		List<Account> accounts = testFilterAccounts();
+		System.Assert.areEqual(accounts[0], SObjectCollection.of(accounts).first().get());
+		System.Assert.isFalse(SObjectCollection.of(new List<Account>()).first().isPresent());
+	}
+
+	@IsTest
+	private static void takeReturnsFirstRecords() {
+		List<Account> accounts = testFilterAccounts();
+		SObjectCollection c = SObjectCollection.of(accounts);
+		List<Account> taken = c.take(2).asList();
+		System.Assert.areEqual(2, taken.size());
+		System.Assert.areEqual(accounts[0], taken[0]);
+		System.Assert.areEqual(accounts[1], taken[1]);
+		System.Assert.areEqual(0, c.take(0).size());
+		System.Assert.areEqual(4, c.take(10).size());
+	}
+
+	@IsTest
+	private static void takeRejectsNegativeCount() {
+		try {
+			SObjectCollection.of(testFilterAccounts()).take(-1);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().contains('zero or more'));
+		}
+	}
+
+	@IsTest
+	private static void partitionSplitsRecords() {
+		List<Account> accounts = testFilterAccounts();
+		SObjectCollection.Partition p = SObjectCollection.of(accounts).partition(Fn.Match.field(Account.Name).equals('Ok'));
+		List<Account> matching = p.matching.asList();
+		List<Account> rest = p.rest.asList();
+		System.Assert.areEqual(2, matching.size());
+		System.Assert.areEqual(2, rest.size());
+		System.Assert.areEqual(accounts[0], matching[0]);
+		System.Assert.areEqual(accounts[2], matching[1]);
+		System.Assert.areEqual(accounts[1], rest[0]);
+		System.Assert.areEqual(accounts[3], rest[1]);
+	}
+
+	@IsTest
+	private static void groupBySupportsRelationPaths() {
+		Id ownerId = TestUtility.getFakeId(User.SObjectType);
+		Account first = new Account(Name = 'First', OwnerId = ownerId);
+		Account second = new Account(Name = 'Second');
+		SObjectCollection c = SObjectCollection.of(new List<Opportunity>{
+			new Opportunity(Name = 'A', Account = first),
+			new Opportunity(Name = 'B', Account = first),
+			new Opportunity(Name = 'C', Account = second)
+		});
+		Map<String, List<SObject>> byAccountName = c.groupByStrings('Account.Name');
+		System.Assert.areEqual(2, byAccountName.get('First').size());
+		System.Assert.areEqual(1, byAccountName.get('Second').size());
+
+		Map<Id, List<SObject>> byOwner = c.groupByIds('Account.OwnerId');
+		System.Assert.areEqual(2, byOwner.get(ownerId).size());
+		System.Assert.areEqual(1, byOwner.get(null).size());
+	}
+
+	@IsTest
+	private static void groupByFieldTokenAndNameAgree() {
+		SObjectCollection c = SObjectCollection.of(testFilterAccounts());
+		System.Assert.areEqual(c.groupByDecimals('AnnualRevenue'), c.groupByDecimals(Account.AnnualRevenue));
+		System.Assert.areEqual(c.groupByStrings('Name'), c.groupByStrings(Account.Name));
+	}
+
+	@IsTest
+	private static void groupByDatesAndDatetimesSupportRelationPaths() {
+		Date today = Date.today();
+		Datetime now = Datetime.now();
+		SObjectCollection c = SObjectCollection.of(new List<Case>{
+			new Case(Subject = 'A', Contact = new Contact(Birthdate = today)),
+			new Case(Subject = 'B', Contact = new Contact(Birthdate = today)),
+			new Case(Subject = 'C', Contact = new Contact(Birthdate = today.addDays(1)))
+		});
+		System.Assert.areEqual(2, c.groupByDates('Contact.Birthdate').get(today).size());
+
+		SObjectCollection events = SObjectCollection.of(new List<Event>{
+			new Event(ActivityDateTime = now),
+			new Event(ActivityDateTime = now)
+		});
+		System.Assert.areEqual(2, events.groupByDatetimes('ActivityDateTime').get(now).size());
+	}
+
+	@IsTest
+	private static void mapToNumbersSupportsRelationPaths() {
+		SObjectCollection c = SObjectCollection.of(new List<Opportunity>{
+			new Opportunity(Account = new Account(AnnualRevenue = 100)),
+			new Opportunity(Account = new Account(AnnualRevenue = 300))
+		});
+		System.Assert.areEqual(400, c.mapToDecimal('Account.AnnualRevenue').sum().get());
+		System.Assert.areEqual(200, c.mapToDouble('Account.AnnualRevenue').average().get());
+	}
+
+	@IsTest
+	private static void indexByMapsEachKeyToOneRecord() {
+		Account first = new Account(Name = 'First', AnnualRevenue = 100);
+		Account second = new Account(Name = 'Second', AnnualRevenue = 200);
+		SObjectCollection c = SObjectCollection.of(new List<Account>{first, second});
+		Map<String, SObject> byName = c.indexByStrings(Account.Name);
+		System.Assert.areEqual(2, byName.size());
+		System.Assert.areEqual(first, byName.get('First'));
+		System.Assert.areEqual(second, byName.get('Second'));
+		System.Assert.areEqual(first, c.indexByDecimals('AnnualRevenue').get(100));
+	}
+
+	@IsTest
+	private static void indexByKeepsLastRecordForDuplicateKeys() {
+		List<Account> accounts = testFilterAccounts();
+		Map<String, SObject> byName = SObjectCollection.of(accounts).indexByStrings(Account.Name);
+		System.Assert.areEqual(2, byName.size());
+		System.Assert.areEqual(accounts[2], byName.get('Ok'));
+		System.Assert.areEqual(accounts[3], byName.get('Wrong'));
+	}
+
+	@IsTest
+	private static void indexBySupportsAllKeyTypes() {
+		Date today = Date.today();
+		Datetime now = Datetime.now();
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Contact person = new Contact(DoNotCall = true, Birthdate = today, AccountId = accountId);
+		SObjectCollection contacts = SObjectCollection.of(new List<Contact>{person});
+		System.Assert.areEqual(person, contacts.indexByBooleans(Contact.DoNotCall).get(true));
+		System.Assert.areEqual(person, contacts.indexByBooleans('DoNotCall').get(true));
+		System.Assert.areEqual(person, contacts.indexByDates(Contact.Birthdate).get(today));
+		System.Assert.areEqual(person, contacts.indexByDates('Birthdate').get(today));
+		System.Assert.areEqual(person, contacts.indexByIds(Contact.AccountId).get(accountId));
+		System.Assert.areEqual(person, contacts.indexByIds('AccountId').get(accountId));
+
+		Event meeting = new Event(ActivityDateTime = now);
+		SObjectCollection events = SObjectCollection.of(new List<Event>{meeting});
+		System.Assert.areEqual(meeting, events.indexByDatetimes(Event.ActivityDateTime).get(now));
+		System.Assert.areEqual(meeting, events.indexByDatetimes('ActivityDateTime').get(now));
+
+		Account company = new Account(Name = 'Acme', AnnualRevenue = 100);
+		SObjectCollection accounts = SObjectCollection.of(new List<Account>{company});
+		System.Assert.areEqual(company, accounts.indexByDecimals(Account.AnnualRevenue).get(100));
+		System.Assert.areEqual(company, accounts.indexByStrings('Name').get('Acme'));
+	}
+
+	@IsTest
+	private static void indexBySupportsRelationPaths() {
+		Opportunity opp = new Opportunity(Name = 'Opp', Account = new Account(Name = 'Acme'));
+		Map<String, SObject> byAccountName = SObjectCollection.of(new List<Opportunity>{opp}).indexByStrings('Account.Name');
+		System.Assert.areEqual(opp, byAccountName.get('Acme'));
+	}
+
+	@IsTest
+	private static void indexByIncludesNullKeys() {
+		Account unnamed = new Account();
+		Map<String, SObject> byName = SObjectCollection.of(new List<Account>{unnamed}).indexByStrings(Account.Name);
+		System.Assert.areEqual(unnamed, byName.get(null));
+	}
 }

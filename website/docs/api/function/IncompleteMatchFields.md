@@ -2,6 +2,10 @@
 
 `IncompleteMatchFields` starts the fluent interface for building a [`MatchFields`](MatchFields). Adding a condition through methods on the `IncompleteMatchFields` yields a `MatchFields`, which is an [`SObjectPredicate`](SObjectPredicate). The process can be continued to add more field conditions.
 
+:::note Null values
+As in SOQL, a record whose field is `null` never satisfies `lessThan`, `lessThanOrEquals`, `greaterThan` or `greaterThanOrEquals`, and does satisfy `notEquals` with a non-null value.
+:::
+
 ## equals (alias eq)
 
 Defines an equality comparison condition for the current field.
@@ -71,7 +75,9 @@ MatchFields hasValue()
 
 ## isIn
 
-Defines a set membership condition for the current field. `value` has to be a `Set<T>`, where `T` is a `Boolean`, `Date`, `Datetime`, `Decimal`, `Double`, `Id`, `Integer`, `Long` or `String`. **Other types are not supported and will throw an exception**.
+Defines a set membership condition for the current field. `value` has to be a `Set<T>` or a `List<T>`, where `T` is a `Boolean`, `Date`, `Datetime`, `Decimal`, `Double`, `Id`, `Integer`, `Long` or `String`. A list is converted to a set once, when the condition is built. **Other types are not supported and will throw an exception**.
+
+String values are compared exactly, so a `Set<String>` or `List<String>` of 15-character Ids does not match 18-character Id field values. Use a `Set<Id>` for those.
 
 **Signature**
 ```

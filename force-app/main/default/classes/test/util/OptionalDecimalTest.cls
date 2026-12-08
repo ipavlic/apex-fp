@@ -71,4 +71,43 @@ private class OptionalDecimalTest {
 	private static void emptyIsNotPresent() {
 		System.Assert.isFalse(OptionalDecimal.empty().isPresent());
 	}
+
+	private class FallbackSupplier implements OptionalDecimal.Supplier {
+		public Integer calls = 0;
+		public Decimal call() {
+			calls++;
+			return 42;
+		}
+	}
+
+	private class Recorder implements OptionalDecimal.Consumer {
+		public List<Decimal> seen = new List<Decimal>();
+		public void call(Decimal value) {
+			seen.add(value);
+		}
+	}
+
+	@IsTest
+	private static void isEmptyIsOppositeOfIsPresent() {
+		System.Assert.isTrue(OptionalDecimal.empty().isEmpty());
+		System.Assert.isFalse(OptionalDecimal.of(1).isEmpty());
+	}
+
+	@IsTest
+	private static void orElseGetOnlyCallsSupplierWhenEmpty() {
+		FallbackSupplier supplier = new FallbackSupplier();
+		System.Assert.areEqual(1, OptionalDecimal.of(1).orElseGet(supplier));
+		System.Assert.areEqual(0, supplier.calls);
+		System.Assert.areEqual(42, OptionalDecimal.empty().orElseGet(supplier));
+		System.Assert.areEqual(1, supplier.calls);
+	}
+
+	@IsTest
+	private static void ifPresentOnlyCallsConsumerWhenPresent() {
+		Recorder recorder = new Recorder();
+		OptionalDecimal.empty().ifPresent(recorder);
+		System.Assert.isTrue(recorder.seen.isEmpty());
+		OptionalDecimal.of(7).ifPresent(recorder);
+		System.Assert.areEqual(new List<Decimal>{7}, recorder.seen);
+	}
 }

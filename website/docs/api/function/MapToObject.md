@@ -2,6 +2,12 @@
 
 Implements [`SObjectToObjectFunction`](SObjectToObjectFunction) and maps values from a source record to an output object. Mappings and values of the output record can be defined with a a fluent interface. It is meant to be used in `mapAll` of [`SObjectCollection`](../collection/SObjectCollection).
 
+:::caution Performance
+For each record, `MapToObject` serializes the collected values to JSON and deserializes them into the target type. It is the most CPU and heap expensive function in the library. On large collections, prefer [`MapToSObject`](MapToSObject) or a custom [`SObjectToObjectFunction`](SObjectToObjectFunction) that builds the object directly.
+:::
+
+Target paths cannot overlap: a target such as `child` cannot be used alongside `child.name`. Overlapping targets throw an `IllegalArgumentException`.
+
 ## MapToObject
 
 Constructor. Defines the `type` of the `Object` the function will map to.
