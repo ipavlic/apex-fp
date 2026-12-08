@@ -1,13 +1,23 @@
 public class MatchRecordFields implements SObjectPredicate {
-	private final SObject prototype;
+	// prototype fields and values are captured once at construction, so call() does no allocation.
+	// Changes to the prototype after construction are not seen.
+	private final List<String> fieldNames;
+	private final List<Object> fieldValues;
+	private final Integer fieldCount;
 
-	public MatchRecordFields(sObject prototype) {
-		this.prototype = prototype;
+	public MatchRecordFields(SObject prototype) {
+		Map<String, Object> populated = prototype.getPopulatedFieldsAsMap();
+		this.fieldNames = new List<String>(populated.keySet());
+		this.fieldCount = this.fieldNames.size();
+		this.fieldValues = new Object[this.fieldCount];
+		for (Integer i = 0; i < this.fieldCount; i++) {
+			this.fieldValues[i] = populated.get(this.fieldNames[i]);
+		}
 	}
 
 	public Boolean call(SObject record) {
-		for (String field : this.prototype.getPopulatedFieldsAsMap().keySet()) {
-			if (record.get(field) != prototype.get(field)) {
+		for (Integer i = 0; i < this.fieldCount; i++) {
+			if (record.get(this.fieldNames[i]) != this.fieldValues[i]) {
 				return false;
 			}
 		}

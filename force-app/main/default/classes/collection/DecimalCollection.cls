@@ -2,14 +2,32 @@ public class DecimalCollection {
 	private final List<Decimal> decimals;
 
 	public static DecimalCollection of(Iterable<Decimal> decimals) {
-		return new DecimalCollection(decimals);
+		Object source = decimals;
+		if (source instanceof List<Decimal>) {
+			// native copy, much cheaper than adding element by element
+			return new DecimalCollection(new List<Decimal>((List<Decimal>) source));
+		}
+		List<Decimal> copied = new List<Decimal>();
+		for (Decimal d : decimals) {
+			copied.add(d);
+		}
+		return new DecimalCollection(copied);
 	}
 
-	private DecimalCollection(Iterable<Decimal> decimals) {
-		this.decimals = new List<Decimal>();
-		for (Decimal d : decimals) {
-			this.decimals.add(d);
-		}
+	/**
+	 * Takes ownership of `decimals` without copying. Only pass lists built inside this class
+	 * that nothing else holds a reference to.
+	 */
+	private DecimalCollection(List<Decimal> decimals) {
+		this.decimals = decimals;
+	}
+
+	public Integer size() {
+		return this.decimals.size();
+	}
+
+	public Boolean isEmpty() {
+		return this.decimals.isEmpty();
 	}
 
 	public List<Decimal> asList() {
@@ -24,7 +42,7 @@ public class DecimalCollection {
 		Decimal sum;
 		for (Decimal d : this.decimals) {
 			if (d != null) {
-				sum = (sum ?? 0) + (d ?? 0);
+				sum = sum == null ? d : sum + d;
 			}
 		}
 		return OptionalDecimal.of(sum);
@@ -63,8 +81,15 @@ public class DecimalCollection {
 	}
 
 	public OptionalDecimal average(Integer scale, System.RoundingMode roundingMode) {
-		OptionalDecimal s = this.sum();
-		return s.isPresent() ? OptionalDecimal.of(s.get().divide(this.decimals.size(), scale, roundingMode)) : s;
+		Decimal sum = 0;
+		Integer count = 0;
+		for (Decimal d : this.decimals) {
+			if (d != null) {
+				sum += d;
+				count++;
+			}
+		}
+		return count == 0 ? OptionalDecimal.empty() : OptionalDecimal.of(sum.divide(count, scale, roundingMode));
 	}
 
 	public DecimalCollection filter(DecimalPredicate predicate) {

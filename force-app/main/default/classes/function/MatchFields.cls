@@ -6,9 +6,27 @@ public class MatchFields implements SObjectPredicate {
 		this.conditions = new List<MatchFieldCondition>();
 	}
 
+	private MatchFields(List<MatchFieldCondition> conditions) {
+		this.conditions = conditions;
+	}
+
+	/**
+	 * Adds a condition to this predicate, modifying it.
+	 */
 	public MatchFields addCondition(MatchFieldCondition condition) {
 		conditions.add(condition);
 		return this;
+	}
+
+	/**
+	 * Returns a new predicate with this predicate's conditions and `condition`, leaving this one unchanged.
+	 * Used by field() and also(), so a predicate can be extended in several directions without
+	 * the branches affecting each other. Copying happens while building, never per record.
+	 */
+	public MatchFields withCondition(MatchFieldCondition condition) {
+		List<MatchFieldCondition> extended = new List<MatchFieldCondition>(this.conditions);
+		extended.add(condition);
+		return new MatchFields(extended);
 	}
 
 	public IncompleteMatchFields also(Schema.SObjectField field) {
@@ -28,8 +46,8 @@ public class MatchFields implements SObjectPredicate {
 	}
 
 	public Boolean call(SObject record) {
-		for (MatchFieldCondition condition : conditions) {
-			if (!condition.isSatisfied(record)) {
+		for (Integer i = 0, size = this.conditions.size(); i < size; i++) {
+			if (!this.conditions[i].isSatisfied(record)) {
 				return false;
 			}
 		}

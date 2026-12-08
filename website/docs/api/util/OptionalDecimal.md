@@ -41,4 +41,26 @@ Returns a value when it is present, or throws `e` when it is not.
 Decimal orElseThrow(Exception e)
 ```
 
+## isEmpty
 
+Returns `true` if there is no value.
+
+```
+Boolean isEmpty()
+```
+
+## orElseGet
+
+Returns the value if present, otherwise the result of `supplier`. Unlike `orElse`, the alternative is only computed when it is needed. `OptionalDecimal.Supplier` declares a single method, `Decimal call()`.
+
+```
+Decimal orElseGet(OptionalDecimal.Supplier supplier)
+```
+
+## ifPresent
+
+Calls `fn` with the value if it is present, and does nothing otherwise. `OptionalDecimal.Consumer` declares `void call(Decimal value)`.
+
+```
+void ifPresent(OptionalDecimal.Consumer fn)
+```

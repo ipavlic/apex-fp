@@ -78,6 +78,81 @@ SObjectCollection filtered = accountCollection.filter(Fn.Match.field(Account.Nam
 
 `remove` works just like `filter`, but records which match a predicate are *removed* from the collection view instead of kept.
 
+## any, all, none
+
+Check whether any, every or no record satisfies `predicate`. Evaluation stops as soon as the result is known. On an empty collection, `any` returns `false`, while `all` and `none` return `true`.
+
+**Signature**
+
+```
+Boolean any(SObjectPredicate predicate)
+Boolean all(SObjectPredicate predicate)
+Boolean none(SObjectPredicate predicate)
+```
+
+**Example**
+
+```
+SObjectCollection opportunities = SObjectCollection.of(Trigger.new);
+Boolean hasLargeDeal = opportunities.any(Fn.Match.field(Opportunity.Amount).greaterThan(1000000));
+Boolean allHaveOwners = opportunities.all(Fn.Match.field(Opportunity.OwnerId).hasValue());
+```
+
+## count
+
+Returns the number of records satisfying `predicate`, without building a filtered collection.
+
+**Signature**
+
+```
+Integer count(SObjectPredicate predicate)
+```
+
+**Example**
+
+```
+Integer closedWon = SObjectCollection.of(opportunities).count(Fn.Match.field(Opportunity.StageName).equals('Closed Won'));
+```
+
+## first
+
+Returns the first record as an [`OptionalSObject`](../util/OptionalSObject), which is empty when the collection is empty.
+
+**Signature**
+
+```
+OptionalSObject first()
+```
+
+## take
+
+Returns a collection of the first `n` records, or all records if there are fewer than `n`. Throws an `IllegalArgumentException` when `n` is negative.
+
+**Signature**
+
+```
+SObjectCollection take(Integer n)
+```
+
+## partition
+
+Splits the collection in a single pass into records that satisfy `predicate` (`matching`) and records that do not (`rest`). Both keep the original order.
+
+**Signature**
+
+```
+SObjectCollection.Partition partition(SObjectPredicate predicate)
+```
+
+**Example**
+
+```
+SObjectCollection.Partition byStage = SObjectCollection.of(opportunities)
+	.partition(Fn.Match.field(Opportunity.IsClosed).equals(true));
+List<Opportunity> closed = byStage.matching.asList();
+List<Opportunity> open = byStage.rest.asList();
+```
+
 ## find
 
 Returns an [`OptionalSObject`](../util/OptionalSObject) wrapping the first record `predicate` returns `true` for, or an empty `OptionalSObject` if no element is found.
@@ -185,6 +260,8 @@ List<String> accountRelationNames = SObjectCollection.of(opportunities).pluckStr
 
 ## groupBy
 
+Every `groupBy` method accepts either a field token or a relation path such as `'Account.OwnerId'`. A path throws an `IllegalArgumentException` when a related record along it is missing.
+
 :::caution
 Apex allows assignment of `SObject` lists and sets to its “subclass”, and the other way around. An `SObject` list is an instance of any `SObject` “subclass” list!
 
@@ -284,6 +361,36 @@ Map<String, List<SObject>> groupByStrings(String apiFieldName, Type listType)
 Map<String, List<SObject>> groupByStrings(String apiFieldName)
 Map<String, List<SObject>> groupByStrings(Schema.SObjectField field, Type listType)
 Map<String, List<SObject>> groupByStrings(Schema.SObjectField field)
+```
+
+## indexBy
+
+Maps each key to a single record: `Map<T, SObject>`. Use it when the key is unique, such as an external Id. Use [`groupBy`](#groupby) when several records share a key. **When several records share a key, the last one wins.** Records whose key is `null` are indexed under `null`.
+
+Every `indexBy` method accepts either a field token or a relation path such as `'Account.External_Id__c'`. For indexing by record Id, [`asMap`](#asmap) is faster.
+
+**Signature**
+
+```
+Map<Boolean, SObject> indexByBooleans(Schema.SObjectField field)
+Map<Boolean, SObject> indexByBooleans(String relation)
+Map<Date, SObject> indexByDates(Schema.SObjectField field)
+Map<Date, SObject> indexByDates(String relation)
+Map<Datetime, SObject> indexByDatetimes(Schema.SObjectField field)
+Map<Datetime, SObject> indexByDatetimes(String relation)
+Map<Decimal, SObject> indexByDecimals(Schema.SObjectField field)
+Map<Decimal, SObject> indexByDecimals(String relation)
+Map<Id, SObject> indexByIds(Schema.SObjectField field)
+Map<Id, SObject> indexByIds(String relation)
+Map<String, SObject> indexByStrings(Schema.SObjectField field)
+Map<String, SObject> indexByStrings(String relation)
+```
+
+**Example**
+
+```
+Map<String, SObject> accountsByExternalId = SObjectCollection.of(accounts).indexByStrings(Account.External_Id__c);
+Account match = (Account) accountsByExternalId.get(row.externalId);
 ```
 
 ## pick
@@ -424,6 +531,8 @@ Double average = SObjectCollection.of(opps).mapToDouble(Opportunity.Amount).aver
 ## asList
 
 Returns a `List` of records in the collection, either as a raw `List<SObject>`, or as a `List<T>` where `T` is a “subclass“ of `SObject`.
+
+Each call returns a new copy of the list. Store the result in a variable instead of calling `asList()` repeatedly, for example inside a loop.
 
 :::caution
 Apex allows assignment of `SObject` lists and sets to its “subclass”, and the other way around:

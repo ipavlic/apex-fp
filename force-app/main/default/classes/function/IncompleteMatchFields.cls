@@ -14,8 +14,7 @@ public class IncompleteMatchFields {
 
 	// helper for all other methods
 	private MatchFields filterWith(BinaryOperation relation, Object value) {
-		this.baseMatch.addCondition(new MatchFieldCondition(this.fieldPath, relation, value));
-		return this.baseMatch;
+		return this.baseMatch.withCondition(new MatchFieldCondition(this.fieldPath, relation, value));
 	}
 
 	public MatchFields equals(Object value) {

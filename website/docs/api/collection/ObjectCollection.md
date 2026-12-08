@@ -30,3 +30,13 @@ Returns objects in the collection as a set.
 ```
 Set<Object> asSet(Type listType)
 ```
+
+## size, isEmpty
+
+Return the number of values, nulls included, and whether there are none.
+
+**Signature**
+```
+Integer size()
+Boolean isEmpty()
+```

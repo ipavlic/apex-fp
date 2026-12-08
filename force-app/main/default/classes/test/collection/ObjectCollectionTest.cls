@@ -9,4 +9,29 @@ private class ObjectCollectionTest {
 		System.Assert.areEqual(2, items.get(1));
 		System.Assert.areEqual(3, items.get(2));
 	}
+
+	private class ObjectIterable implements Iterable<Object> {
+		private final List<Object> items;
+		public ObjectIterable(List<Object> items) {
+			this.items = items;
+		}
+		public Iterator<Object> iterator() {
+			return this.items.iterator();
+		}
+	}
+
+	@IsTest
+	private static void collectionCanBeBuiltFromNonListIterable() {
+		ObjectCollection c = ObjectCollection.of(new ObjectIterable(new List<Object>{1, 2}));
+		List<Integer> items = (List<Integer>) c.asList(List<Integer>.class);
+		System.Assert.areEqual(new List<Integer>{1, 2}, items);
+	}
+
+	@IsTest
+	private static void sizeAndIsEmpty() {
+		ObjectCollection c = ObjectCollection.of(new List<Object>{1, 'a', null});
+		System.Assert.areEqual(3, c.size());
+		System.Assert.isFalse(c.isEmpty());
+		System.Assert.isTrue(ObjectCollection.of(new List<Object>()).isEmpty());
+	}
 }

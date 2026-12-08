@@ -52,12 +52,15 @@ Averages non-null `Decimal` values if they exist. Returns an empty optional if n
 
 **Signature**
 ```
-OptionalDecimal average()
+OptionalDecimal average(Integer scale)
+OptionalDecimal average(Integer scale, System.RoundingMode roundingMode)
 ```
+
+The result is rounded to `scale` decimal places, using `System.RoundingMode.HALF_EVEN` unless a rounding mode is provided.
 
 **Example**
 ```
-OptionalDecimal average = new DecimalCollection(new List<Decimal>){1, 2, 3}).average(); // 2
+OptionalDecimal average = DecimalCollection.of(new List<Decimal>{1, null, 3}).average(2); // 2.00, nulls are ignored
 ```
 
 ## filter
@@ -68,4 +71,14 @@ Filters all values satisfying the `predicate` into a new `DecimalCollection` vie
 
 ```
 DecimalCollection filter(ObjectPredicate predicate)
+```
+
+## size, isEmpty
+
+Return the number of values, nulls included, and whether there are none.
+
+**Signature**
+```
+Integer size()
+Boolean isEmpty()
 ```

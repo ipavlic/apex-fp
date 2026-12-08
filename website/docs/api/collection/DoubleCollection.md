@@ -69,3 +69,13 @@ Filters all values satisfying the `predicate` into a new `DoubleCollection` view
 ```
 DoubleCollection filter(ObjectPredicate predicate)
 ```
+
+## size, isEmpty
+
+Return the number of values, nulls included, and whether there are none.
+
+**Signature**
+```
+Integer size()
+Boolean isEmpty()
+```

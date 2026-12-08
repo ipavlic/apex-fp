@@ -41,4 +41,26 @@ Returns a value when it is present, or throws `e` when it is not.
 Double orElseThrow(Exception e)
 ```
 
+## isEmpty
 
+Returns `true` if there is no value.
+
+```
+Boolean isEmpty()
+```
+
+## orElseGet
+
+Returns the value if present, otherwise the result of `supplier`. Unlike `orElse`, the alternative is only computed when it is needed. `OptionalDouble.Supplier` declares a single method, `Double call()`.
+
+```
+Double orElseGet(OptionalDouble.Supplier supplier)
+```
+
+## ifPresent
+
+Calls `fn` with the value if it is present, and does nothing otherwise. `OptionalDouble.Consumer` declares `void call(Double value)`.
+
+```
+void ifPresent(OptionalDouble.Consumer fn)
+```

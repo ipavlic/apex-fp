@@ -77,4 +77,50 @@ private class MapToObjectTest {
 		System.Assert.areEqual('foo', mapped.name);
 		System.Assert.areEqual('foo', mapped.child.name);
 	}
+
+	@IsTest
+	private static void mappingIsReusableAcrossRecords() {
+		MapToObject m = new MapToObject(MappingTarget.class)
+			.setField('name', 'constant')
+			.mapField('child.name', 'Name');
+		MappingTarget first = (MappingTarget) m.call(new Account(Name = 'first'));
+		MappingTarget second = (MappingTarget) m.call(new Account(Name = 'second'));
+		System.Assert.areEqual('constant', first.name);
+		System.Assert.areEqual('first', first.child.name);
+		System.Assert.areEqual('constant', second.name);
+		System.Assert.areEqual('second', second.child.name);
+	}
+
+	@IsTest
+	private static void mappingsAddedAfterCallAreUsed() {
+		MapToObject m = new MapToObject(MappingTarget.class).mapField('name', 'Name');
+		m.call(new Account(Name = 'first'));
+		m.mapField('child.name', 'Description');
+		MappingTarget mapped = (MappingTarget) m.call(new Account(Name = 'second', Description = 'desc'));
+		System.Assert.areEqual('second', mapped.name);
+		System.Assert.areEqual('desc', mapped.child.name);
+	}
+
+	@IsTest
+	private static void conflictingTargetPathsThrow() {
+		MapToObject m = new MapToObject(MappingTarget.class)
+			.mapField('child', 'Name')
+			.mapField('child.name', 'Name');
+		try {
+			m.call(new Account(Name = 'foo'));
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().contains('conflicts'));
+		}
+	}
+
+	@IsTest
+	private static void targetPathBelowAValueThrows() {
+		try {
+			new MapToObject(MappingTarget.class).setField('name', 'foo').setField('name.child', 'bar');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().contains('conflicts'));
+		}
+	}
 }

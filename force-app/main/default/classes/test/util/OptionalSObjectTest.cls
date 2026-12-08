@@ -59,4 +59,46 @@ private class OptionalSObjectTest {
 	private static void emptyIsNotPresent() {
 		System.Assert.isFalse(OptionalSObject.empty().isPresent());
 	}
+
+	private class FallbackSupplier implements OptionalSObject.Supplier {
+		public Integer calls = 0;
+		public SObject call() {
+			calls++;
+			return new Account(Name = 'Fallback');
+		}
+	}
+
+	private class Recorder implements SObjectFunction {
+		public List<SObject> seen = new List<SObject>();
+		public void call(SObject record) {
+			seen.add(record);
+		}
+	}
+
+	@IsTest
+	private static void isEmptyIsOppositeOfIsPresent() {
+		System.Assert.isTrue(OptionalSObject.empty().isEmpty());
+		System.Assert.isFalse(OptionalSObject.of(new Account()).isEmpty());
+	}
+
+	@IsTest
+	private static void orElseGetOnlyCallsSupplierWhenEmpty() {
+		Account present = new Account(Name = 'Present');
+		FallbackSupplier supplier = new FallbackSupplier();
+		System.Assert.areEqual(present, OptionalSObject.of(present).orElseGet(supplier));
+		System.Assert.areEqual(0, supplier.calls);
+		System.Assert.areEqual('Fallback', ((Account) OptionalSObject.empty().orElseGet(supplier)).Name);
+		System.Assert.areEqual(1, supplier.calls);
+	}
+
+	@IsTest
+	private static void ifPresentOnlyCallsFunctionWhenPresent() {
+		Account present = new Account(Name = 'Present');
+		Recorder recorder = new Recorder();
+		OptionalSObject.empty().ifPresent(recorder);
+		System.Assert.isTrue(recorder.seen.isEmpty());
+		OptionalSObject.of(present).ifPresent(recorder);
+		System.Assert.areEqual(1, recorder.seen.size());
+		System.Assert.areEqual(present, recorder.seen[0]);
+	}
 }

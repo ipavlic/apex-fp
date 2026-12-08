@@ -48,6 +48,46 @@ MatchFields amountCheck = Fn.Match.field(Opportunity.Amount).lessThan(10000);
 MatchFields parentCheck = Fn.Match.field('Parent.Id').equals(accountId);
 ```
 
+### Match.anyOf(), Match.allOf(), Match.noneOf()
+
+Combine predicates. `anyOf` is true when at least one predicate is true, `allOf` when all are, and `noneOf` when none are. `noneOf` with a single predicate negates it. Each accepts two or three predicates, or a `List<SObjectPredicate>`. Evaluation stops as soon as the result is known.
+
+**Signature**
+```apex
+SObjectPredicate anyOf(SObjectPredicate first, SObjectPredicate second)
+SObjectPredicate anyOf(SObjectPredicate first, SObjectPredicate second, SObjectPredicate third)
+SObjectPredicate anyOf(List<SObjectPredicate> predicates)
+// allOf has the same overloads
+SObjectPredicate noneOf(SObjectPredicate predicate)
+// noneOf also has the two, three and List overloads
+```
+
+**Example**
+```apex
+SObjectPredicate customerOrPartner = Fn.Match.anyOf(
+	Fn.Match.field(Account.Type).equals('Customer'),
+	Fn.Match.field(Account.Type).equals('Partner')
+);
+SObjectPredicate notProspect = Fn.Match.noneOf(Fn.Match.field(Account.Type).equals('Prospect'));
+```
+
+### Match.changed()
+
+Builds a predicate that is true when a field differs between a record and its counterpart in `oldRecords`, found by Id. With a set of fields, it is true when any of them differs. Records without a counterpart count as changed, so on insert, where `Trigger.oldMap` is `null`, every record matches. Text values are compared exactly, so a change in case alone counts as a change.
+
+**Signature**
+```apex
+SObjectPredicate changed(Schema.SObjectField field, Map<Id, SObject> oldRecords)
+SObjectPredicate changed(Set<Schema.SObjectField> fields, Map<Id, SObject> oldRecords)
+```
+
+**Example**
+```apex
+List<Account> renamed = SObjectCollection.of(Trigger.new)
+	.filter(Fn.Match.changed(Account.Name, Trigger.oldMap))
+	.asList();
+```
+
 ## Modify
 
 Returns a new [`ModifySObject`](ModifySObject) function builder for modifying SObject fields.

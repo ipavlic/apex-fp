@@ -2,14 +2,32 @@ public class DoubleCollection {
 	private final List<Double> doubles;
 
 	public static DoubleCollection of(Iterable<Double> doubles) {
-		return new DoubleCollection(doubles);
+		Object source = doubles;
+		if (source instanceof List<Double>) {
+			// native copy, much cheaper than adding element by element
+			return new DoubleCollection(new List<Double>((List<Double>) source));
+		}
+		List<Double> copied = new List<Double>();
+		for (Double d : doubles) {
+			copied.add(d);
+		}
+		return new DoubleCollection(copied);
 	}
 
-	private DoubleCollection(Iterable<Double> doubles) {
-		this.doubles = new List<Double>();
-		for (Double d : doubles) {
-			this.doubles.add(d);
-		}
+	/**
+	 * Takes ownership of `doubles` without copying. Only pass lists built inside this class
+	 * that nothing else holds a reference to.
+	 */
+	private DoubleCollection(List<Double> doubles) {
+		this.doubles = doubles;
+	}
+
+	public Integer size() {
+		return this.doubles.size();
+	}
+
+	public Boolean isEmpty() {
+		return this.doubles.isEmpty();
 	}
 
 	public List<Double> asList() {
@@ -24,7 +42,7 @@ public class DoubleCollection {
 		Double sum;
 		for (Double d : this.doubles) {
 			if (d != null) {
-				sum = (sum ?? 0) + d;
+				sum = sum == null ? d : sum + d;
 			}
 		}
 		return OptionalDouble.of(sum);
@@ -59,8 +77,15 @@ public class DoubleCollection {
 	}
 
 	public OptionalDouble average() {
-		OptionalDouble s = this.sum();
-		return s.isPresent() ? OptionalDouble.of(s.get() / this.doubles.size()) : s;
+		Double sum = 0;
+		Integer count = 0;
+		for (Double d : this.doubles) {
+			if (d != null) {
+				sum += d;
+				count++;
+			}
+		}
+		return count == 0 ? OptionalDouble.empty() : OptionalDouble.of(sum / count);
 	}
 
 	public DoubleCollection filter(DoublePredicate predicate) {

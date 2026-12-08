@@ -63,4 +63,49 @@ private class SObjectFieldReaderTest {
 			System.Assert.areEqual('Provided record is null', e.getMessage());
 		}
 	}
+
+	@IsTest
+	private static void compiledPathIsReusableAcrossRecords() {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path('Account.Name');
+		System.Assert.areEqual('first', path.read(new Opportunity(Account = new Account(Name = 'first'))));
+		System.Assert.areEqual('second', path.read(new Opportunity(Account = new Account(Name = 'second'))));
+	}
+
+	@IsTest
+	private static void compiledPathsAreCached() {
+		System.Assert.isTrue(SObjectFieldReader.path('Name') === SObjectFieldReader.path('Name'), 'Same path should return the cached instance');
+	}
+
+	@IsTest
+	private static void singleFieldPathReadsField() {
+		System.Assert.areEqual(100, SObjectFieldReader.path('Amount').read(new Opportunity(Amount = 100)));
+	}
+
+	@IsTest
+	private static void compilingInvalidPathsDoesNotThrowUntilRead() {
+		SObjectFieldReader.FieldPath blank = SObjectFieldReader.path('');
+		SObjectFieldReader.FieldPath dots = SObjectFieldReader.path('..');
+		try {
+			blank.read(new Opportunity());
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().contains('is blank'));
+		}
+		try {
+			dots.read(new Opportunity());
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve'));
+		}
+	}
+
+	@IsTest
+	private static void nullRecordIsReportedBeforeBlankRelation() {
+		try {
+			new SObjectFieldReader().read(null, '');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+	}
 }

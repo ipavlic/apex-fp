@@ -88,4 +88,56 @@ private class DecimalCollectionTest {
 		System.Assert.isTrue(s.contains(1));
 		System.Assert.isTrue(s.contains(2));
 	}
+
+	private class DecimalIterable implements Iterable<Decimal> {
+		private final List<Decimal> items;
+		public DecimalIterable(List<Decimal> items) {
+			this.items = items;
+		}
+		public Iterator<Decimal> iterator() {
+			return this.items.iterator();
+		}
+	}
+
+	@IsTest
+	private static void collectionCanBeBuiltFromNonListIterable() {
+		DecimalCollection c = DecimalCollection.of(new DecimalIterable(new List<Decimal>{1, null, 2}));
+		System.Assert.areEqual(new List<Decimal>{1, null, 2}, c.asList());
+		System.Assert.areEqual(3, c.sum().get());
+	}
+
+	@IsTest
+	private static void collectionIsIndependentOfSourceList() {
+		List<Decimal> source = new List<Decimal>{1};
+		DecimalCollection c = DecimalCollection.of(source);
+		source.add(2);
+		System.Assert.areEqual(1, c.asList().size());
+	}
+
+	@IsTest
+	private static void averageIgnoresNulls() {
+		DecimalCollection c = DecimalCollection.of(new List<Decimal>{1, null, 3});
+		System.Assert.areEqual(2, c.average(0).get());
+	}
+
+	@IsTest
+	private static void averageOfNullsIsEmpty() {
+		System.Assert.isFalse(DecimalCollection.of(new List<Decimal>{null, null}).average(0).isPresent());
+		System.Assert.isFalse(DecimalCollection.of(new List<Decimal>()).average(0).isPresent());
+	}
+
+	@IsTest
+	private static void sizeAndIsEmpty() {
+		DecimalCollection c = DecimalCollection.of(new List<Decimal>{1, null});
+		System.Assert.areEqual(2, c.size());
+		System.Assert.isFalse(c.isEmpty());
+		System.Assert.isTrue(DecimalCollection.of(new List<Decimal>()).isEmpty());
+		System.Assert.areEqual(0, c.filter(new NeverMatches()).size());
+	}
+
+	private class NeverMatches implements DecimalPredicate {
+		public Boolean call(Decimal d) {
+			return false;
+		}
+	}
 }

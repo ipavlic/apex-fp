@@ -82,4 +82,56 @@ private class DoubleCollectionTest {
 		System.Assert.isTrue(s.contains(1));
 		System.Assert.isTrue(s.contains(2));
 	}
+
+	private class DoubleIterable implements Iterable<Double> {
+		private final List<Double> items;
+		public DoubleIterable(List<Double> items) {
+			this.items = items;
+		}
+		public Iterator<Double> iterator() {
+			return this.items.iterator();
+		}
+	}
+
+	@IsTest
+	private static void collectionCanBeBuiltFromNonListIterable() {
+		DoubleCollection c = DoubleCollection.of(new DoubleIterable(new List<Double>{1, null, 2}));
+		System.Assert.areEqual(new List<Double>{1, null, 2}, c.asList());
+		System.Assert.areEqual(3, c.sum().get());
+	}
+
+	@IsTest
+	private static void collectionIsIndependentOfSourceList() {
+		List<Double> source = new List<Double>{1};
+		DoubleCollection c = DoubleCollection.of(source);
+		source.add(2);
+		System.Assert.areEqual(1, c.asList().size());
+	}
+
+	@IsTest
+	private static void averageIgnoresNulls() {
+		DoubleCollection c = DoubleCollection.of(new List<Double>{1, null, 3});
+		System.Assert.areEqual(2, c.average().get());
+	}
+
+	@IsTest
+	private static void averageOfNullsIsEmpty() {
+		System.Assert.isFalse(DoubleCollection.of(new List<Double>{null, null}).average().isPresent());
+		System.Assert.isFalse(DoubleCollection.of(new List<Double>()).average().isPresent());
+	}
+
+	@IsTest
+	private static void sizeAndIsEmpty() {
+		DoubleCollection c = DoubleCollection.of(new List<Double>{1, null});
+		System.Assert.areEqual(2, c.size());
+		System.Assert.isFalse(c.isEmpty());
+		System.Assert.isTrue(DoubleCollection.of(new List<Double>()).isEmpty());
+		System.Assert.areEqual(0, c.filter(new NeverMatches()).size());
+	}
+
+	private class NeverMatches implements DoublePredicate {
+		public Boolean call(Double d) {
+			return false;
+		}
+	}
 }

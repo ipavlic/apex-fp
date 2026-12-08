@@ -170,4 +170,103 @@ private class SObjectStreamTest {
 		SObjectStream.of(accounts).forEach(counter);
 		System.Assert.areEqual(3, counter.total());
 	}
+
+	private class CountingFunction implements SObjectToSObjectFunction {
+		public Integer calls = 0;
+		public SObject call(SObject record) {
+			calls++;
+			return record;
+		}
+	}
+
+	private static List<Account> streamAccounts() {
+		return new List<Account>{
+			new Account(Name = 'A', AnnualRevenue = 10),
+			new Account(Name = 'B', AnnualRevenue = 20),
+			new Account(Name = 'C', AnnualRevenue = 300),
+			new Account(Name = 'D', AnnualRevenue = 40)
+		};
+	}
+
+	@IsTest
+	private static void streamCanBeUsedInForLoop() {
+		List<Account> accounts = streamAccounts();
+		List<SObject> seen = new List<SObject>();
+		for (SObject record : SObjectStream.of(accounts).filter(Fn.Match.field(Account.AnnualRevenue).lessThan(100))) {
+			seen.add(record);
+		}
+		System.Assert.areEqual(3, seen.size());
+		System.Assert.areEqual(accounts[3], seen[2]);
+	}
+
+	@IsTest
+	private static void streamIsIterableForCollections() {
+		SObjectCollection c = SObjectCollection.of(SObjectStream.of(streamAccounts()).remove(Fn.Match.field(Account.Name).equals('A')));
+		System.Assert.areEqual(3, c.size());
+	}
+
+	@IsTest
+	private static void takeLimitsStreamAndStopsReading() {
+		CountingFunction counter = new CountingFunction();
+		List<SObject> taken = SObjectStream.of(streamAccounts()).mapAll(counter).take(2).toList();
+		System.Assert.areEqual(2, taken.size());
+		System.Assert.areEqual('B', ((Account) taken[1]).Name);
+		System.Assert.areEqual(2, counter.calls, 'Records past the limit should not be read');
+	}
+
+	@IsTest
+	private static void takeHandlesZeroAndLargeLimits() {
+		System.Assert.isTrue(SObjectStream.of(streamAccounts()).take(0).toList().isEmpty());
+		System.Assert.areEqual(4, SObjectStream.of(streamAccounts()).take(10).toList().size());
+	}
+
+	@IsTest
+	private static void takeThrowsPastTheLimit() {
+		SObjectStream s = SObjectStream.of(streamAccounts()).take(1);
+		s.next();
+		System.Assert.isFalse(s.hasNext());
+		try {
+			s.next();
+			System.Assert.fail();
+		} catch (NoSuchElementException e) {
+			System.Assert.isNotNull(e);
+		}
+	}
+
+	@IsTest
+	private static void takeRejectsNegativeLimit() {
+		try {
+			SObjectStream.of(streamAccounts()).take(-1);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().contains('zero or more'));
+		}
+	}
+
+	@IsTest
+	private static void takeWhileStopsAtFirstNonMatchingRecord() {
+		CountingFunction counter = new CountingFunction();
+		List<SObject> taken = SObjectStream.of(streamAccounts())
+			.mapAll(counter)
+			.takeWhile(Fn.Match.field(Account.AnnualRevenue).lessThan(100))
+			.toList();
+		System.Assert.areEqual(2, taken.size());
+		System.Assert.areEqual('A', ((Account) taken[0]).Name);
+		System.Assert.areEqual('B', ((Account) taken[1]).Name);
+		System.Assert.areEqual(3, counter.calls, 'Reading should stop at the first non-matching record');
+	}
+
+	@IsTest
+	private static void takeWhileEndsCleanly() {
+		SObjectStream s = SObjectStream.of(streamAccounts()).takeWhile(Fn.Match.field(Account.Name).equals('Missing'));
+		System.Assert.isFalse(s.hasNext());
+		System.Assert.isFalse(s.hasNext());
+		try {
+			s.next();
+			System.Assert.fail();
+		} catch (NoSuchElementException e) {
+			System.Assert.isNotNull(e);
+		}
+		System.Assert.areEqual(4, SObjectStream.of(streamAccounts()).takeWhile(Fn.NotNull).toList().size());
+	}
 }

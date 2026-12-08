@@ -1,18 +1,26 @@
 public with sharing class SObjectCollection {
 
 	private final List<SObject> records;
-	private final SObjectFieldReader fieldReader;
 
 	public static SObjectCollection of(Iterable<SObject> records) {
-		return new SObjectCollection(records);
+		Object source = records;
+		if (source instanceof List<SObject>) {
+			// native copy, much cheaper than adding element by element
+			return new SObjectCollection(new List<SObject>((List<SObject>) source));
+		}
+		List<SObject> copied = new List<SObject>();
+		for (SObject record : records) {
+			copied.add(record);
+		}
+		return new SObjectCollection(copied);
 	}
 
-	private SObjectCollection(Iterable<SObject> records) {
-		this.records = new List<SObject>();
-		this.fieldReader = new SObjectFieldReader();
-		for (SObject record : records) {
-			this.records.add(record);
-		}
+	/**
+	 * Takes ownership of `records` without copying. Only pass lists built inside this class
+	 * that nothing else holds a reference to.
+	 */
+	private SObjectCollection(List<SObject> records) {
+		this.records = records;
 	}
 
 	public Integer size() {
@@ -40,15 +48,22 @@ public with sharing class SObjectCollection {
 	}
 
 	public SObjectCollection difference(SObjectCollection other, Set<Schema.SObjectField> comparisonFields) {
+		if (other == null || other.isEmpty()) {
+			// no record has a counterpart, so all of them are different
+			return new SObjectCollection(new List<SObject>(this.records));
+		}
 		List<SObject> different = new List<SObject>();
-		if (other != null && !other.isEmpty() && !this.isEmpty()) {
+		if (!this.isEmpty()) {
 			Map<Id, SObject> otherMap = new Map<Id, SObject>(other.records);
+			List<Schema.SObjectField> fields = new List<Schema.SObjectField>(comparisonFields);
+			Integer fieldCount = fields.size();
 			for (SObject record : this.records) {
 				SObject counterpart = otherMap.get(record.Id);
 				if (counterpart == null) {
 					different.add(record);
 				} else {
-					for (Schema.SObjectField field : comparisonFields) {
+					for (Integer i = 0; i < fieldCount; i++) {
+						Schema.SObjectField field = fields[i];
 						if (record.get(field) != counterpart.get(field)) {
 							different.add(record);
 							break;
@@ -57,7 +72,7 @@ public with sharing class SObjectCollection {
 				}
 			}
 		}
-		return SObjectCollection.of(different);
+		return new SObjectCollection(different);
 	}
 
 	public Boolean isEmpty() {
@@ -71,7 +86,7 @@ public with sharing class SObjectCollection {
 				filtered.add(record);
 			}
 		}
-		return SObjectCollection.of(filtered);
+		return new SObjectCollection(filtered);
 	}
 
 	public SObjectCollection remove(SObjectPredicate predicate) {
@@ -81,207 +96,503 @@ public with sharing class SObjectCollection {
 				remaining.add(record);
 			}
 		}
-		return SObjectCollection.of(remaining);
+		return new SObjectCollection(remaining);
 	}
 
+	/**
+	 * Returns true if at least one record satisfies `predicate`. Stops at the first match.
+	 */
+	public Boolean any(SObjectPredicate predicate) {
+		for (SObject record : this.records) {
+			if (predicate.call(record)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Returns true if every record satisfies `predicate`, including when the collection is empty.
+	 * Stops at the first record that does not.
+	 */
+	public Boolean all(SObjectPredicate predicate) {
+		for (SObject record : this.records) {
+			if (!predicate.call(record)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Returns true if no record satisfies `predicate`, including when the collection is empty.
+	 * Stops at the first match.
+	 */
+	public Boolean none(SObjectPredicate predicate) {
+		return !any(predicate);
+	}
+
+	public Integer count(SObjectPredicate predicate) {
+		Integer matching = 0;
+		for (SObject record : this.records) {
+			if (predicate.call(record)) {
+				matching++;
+			}
+		}
+		return matching;
+	}
+
+	public OptionalSObject first() {
+		return this.records.isEmpty() ? OptionalSObject.empty() : OptionalSObject.of(this.records[0]);
+	}
+
+	/**
+	 * Returns a collection of the first `n` records, or all records if there are fewer than `n`.
+	 */
+	public SObjectCollection take(Integer n) {
+		if (n == null || n < 0) {
+			throw new IllegalArgumentException('Number of records to take must be zero or more');
+		}
+		Integer size = Math.min(n, this.records.size());
+		List<SObject> taken = new SObject[size];
+		for (Integer i = 0; i < size; i++) {
+			taken[i] = this.records[i];
+		}
+		return new SObjectCollection(taken);
+	}
+
+	/**
+	 * Splits the collection in a single pass into records that satisfy `predicate` and records that do not.
+	 */
+	public Partition partition(SObjectPredicate predicate) {
+		List<SObject> matching = new List<SObject>();
+		List<SObject> rest = new List<SObject>();
+		for (SObject record : this.records) {
+			if (predicate.call(record)) {
+				matching.add(record);
+			} else {
+				rest.add(record);
+			}
+		}
+		return new Partition(new SObjectCollection(matching), new SObjectCollection(rest));
+	}
+
+	public class Partition {
+		public final SObjectCollection matching;
+		public final SObjectCollection rest;
+
+		private Partition(SObjectCollection matching, SObjectCollection rest) {
+			this.matching = matching;
+			this.rest = rest;
+		}
+	}
+
+	// pluck: one specialized loop per type and access mode (token or path) keeps casts and
+	// path resolution out of the hot path. Results are pre-sized to avoid list growth.
+
 	public List<Boolean> pluckBooleans(Schema.SObjectField field) {
-		List<Boolean> results = new List<Boolean>();
-		for (SObject rec : this.records) {
-			results.add((Boolean) rec.get(field));
+		Integer size = this.records.size();
+		List<Boolean> results = new Boolean[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Boolean) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<Boolean> pluckBooleans(String relation) {
-		List<Boolean> results = new List<Boolean>();
-		for (SObject rec : this.records) {
-			results.add((Boolean) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Boolean> results = new Boolean[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Boolean) path.read(this.records[i]);
 		}
 		return results;
 	}
 
 	public List<Date> pluckDates(Schema.SObjectField field) {
-		List<Date> results = new List<Date>();
-		for (SObject rec : this.records) {
-			results.add((Date) rec.get(field));
+		Integer size = this.records.size();
+		List<Date> results = new Date[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Date) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<Date> pluckDates(String relation) {
-		List<Date> results = new List<Date>();
-		for (SObject rec : this.records) {
-			results.add((Date) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Date> results = new Date[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Date) path.read(this.records[i]);
 		}
 		return results;
 	}
 
 	public List<Datetime> pluckDatetimes(Schema.SObjectField field) {
-		List<Datetime> results = new List<Datetime>();
-		for (SObject rec : this.records) {
-			results.add((Datetime) rec.get(field));
+		Integer size = this.records.size();
+		List<Datetime> results = new Datetime[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Datetime) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<Datetime> pluckDatetimes(String relation) {
-		List<Datetime> results = new List<Datetime>();
-		for (SObject rec : this.records) {
-			results.add((Datetime) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Datetime> results = new Datetime[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Datetime) path.read(this.records[i]);
 		}
 		return results;
 	}
 
 	public List<Decimal> pluckDecimals(Schema.SObjectField field) {
-		List<Decimal> results = new List<Decimal>();
-		for (SObject rec : this.records) {
-			results.add((Decimal) rec.get(field));
+		Integer size = this.records.size();
+		List<Decimal> results = new Decimal[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Decimal) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<Decimal> pluckDecimals(String relation) {
-		List<Decimal> results = new List<Decimal>();
-		for (SObject rec : this.records) {
-			results.add((Decimal) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Decimal> results = new Decimal[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Decimal) path.read(this.records[i]);
 		}
 		return results;
 	}
 
 	public List<Id> pluckIds() {
-		List<Id> results = new List<Id>();
-		for (SObject rec : this.records) {
-			results.add(rec.Id);
+		Integer size = this.records.size();
+		List<Id> results = new Id[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = this.records[i].Id;
 		}
 		return results;
 	}
 
 	public List<Id> pluckIds(Schema.SObjectField field) {
-		List<Id> results = new List<Id>();
-		for (SObject rec : this.records) {
-			results.add((Id) rec.get(field));
+		Integer size = this.records.size();
+		List<Id> results = new Id[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Id) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<Id> pluckIds(String relation) {
-		List<Id> results = new List<Id>();
-		for (SObject rec : this.records) {
-			results.add((Id) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Id> results = new Id[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (Id) path.read(this.records[i]);
 		}
 		return results;
 	}
 
 	public List<String> pluckStrings(Schema.SObjectField field) {
-		List<String> results = new List<String>();
-		for (SObject rec : this.records) {
-			results.add((String) rec.get(field));
+		Integer size = this.records.size();
+		List<String> results = new String[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (String) this.records[i].get(field);
 		}
 		return results;
 	}
 
 	public List<String> pluckStrings(String relation) {
-		List<String> results = new List<String>();
-		for (SObject rec : this.records) {
-			results.add((String) this.fieldReader.read(rec, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<String> results = new String[size];
+		for (Integer i = 0; i < size; i++) {
+			results[i] = (String) path.read(this.records[i]);
 		}
 		return results;
 	}
 
-	public Map<Boolean, List<SObject>> groupByBooleans(String apiFieldName) {
+	// groupBy: a single get per record, and a put only when a new key appears.
+	// Token overloads read the field directly; String overloads accept relation paths such as 'Account.OwnerId'.
+
+	public Map<Boolean, List<SObject>> groupByBooleans(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<Boolean, List<SObject>> grouped = new Map<Boolean, List<SObject>>();
 		for (SObject rec : this.records) {
-			Boolean key = (Boolean) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			Boolean key = (Boolean) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<Boolean, List<SObject>> groupByBooleans(Schema.SObjectField field) {
-		return groupByBooleans(field.getDescribe().getName());
+		Map<Boolean, List<SObject>> grouped = new Map<Boolean, List<SObject>>();
+		for (SObject rec : this.records) {
+			Boolean key = (Boolean) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
 	}
 
-	public Map<Date, List<SObject>> groupByDates(String apiFieldName) {
+	public Map<Date, List<SObject>> groupByDates(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<Date, List<SObject>> grouped = new Map<Date, List<SObject>>();
 		for (SObject rec : this.records) {
-			Date key = (Date) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			Date key = (Date) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<Date, List<SObject>> groupByDates(Schema.SObjectField field) {
-		return groupByDates(field.getDescribe().getName());
+		Map<Date, List<SObject>> grouped = new Map<Date, List<SObject>>();
+		for (SObject rec : this.records) {
+			Date key = (Date) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
 	}
 
-	public Map<Datetime, List<SObject>> groupByDatetimes(String apiFieldName) {
+	public Map<Datetime, List<SObject>> groupByDatetimes(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<Datetime, List<SObject>> grouped = new Map<Datetime, List<SObject>>();
 		for (SObject rec : this.records) {
-			Datetime key = (Datetime) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			Datetime key = (Datetime) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<Datetime, List<SObject>> groupByDatetimes(Schema.SObjectField field) {
-		return groupByDatetimes(field.getDescribe().getName());
+		Map<Datetime, List<SObject>> grouped = new Map<Datetime, List<SObject>>();
+		for (SObject rec : this.records) {
+			Datetime key = (Datetime) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
 	}
 
-	public Map<Decimal, List<SObject>> groupByDecimals(String apiFieldName) {
+	public Map<Decimal, List<SObject>> groupByDecimals(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<Decimal, List<SObject>> grouped = new Map<Decimal, List<SObject>>();
 		for (SObject rec : this.records) {
-			Decimal key = (Decimal) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			Decimal key = (Decimal) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<Decimal, List<SObject>> groupByDecimals(Schema.SObjectField field) {
-		return groupByDecimals(field.getDescribe().getName());
+		Map<Decimal, List<SObject>> grouped = new Map<Decimal, List<SObject>>();
+		for (SObject rec : this.records) {
+			Decimal key = (Decimal) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
 	}
 
-	public Map<Id, List<SObject>> groupByIds(String apiFieldName) {
+	public Map<Id, List<SObject>> groupByIds(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<Id, List<SObject>> grouped = new Map<Id, List<SObject>>();
 		for (SObject rec : this.records) {
-			Id key = (Id) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			Id key = (Id) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<Id, List<SObject>> groupByIds(Schema.SObjectField field) {
-		return groupByIds(field.getDescribe().getName());
+		Map<Id, List<SObject>> grouped = new Map<Id, List<SObject>>();
+		for (SObject rec : this.records) {
+			Id key = (Id) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
 	}
 
-	public Map<String, List<SObject>> groupByStrings(String apiFieldName) {
+	public Map<String, List<SObject>> groupByStrings(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
 		Map<String, List<SObject>> grouped = new Map<String, List<SObject>>();
 		for (SObject rec : this.records) {
-			String key = (String) rec.get(apiFieldName);
-			if (!grouped.containsKey(key)) {
-				grouped.put(key, new List<SObject>());
+			String key = (String) path.read(rec);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
 			}
-			grouped.get(key).add(rec);
+			bucket.add(rec);
 		}
 		return grouped;
 	}
 
 	public Map<String, List<SObject>> groupByStrings(Schema.SObjectField field) {
-		return groupByStrings(field.getDescribe().getName());
+		Map<String, List<SObject>> grouped = new Map<String, List<SObject>>();
+		for (SObject rec : this.records) {
+			String key = (String) rec.get(field);
+			List<SObject> bucket = grouped.get(key);
+			if (bucket == null) {
+				bucket = new List<SObject>();
+				grouped.put(key, bucket);
+			}
+			bucket.add(rec);
+		}
+		return grouped;
+	}
+
+	// indexBy: one record per key. When several records share a key, the last one wins.
+	// Token overloads read the field directly; String overloads accept relation paths.
+
+	public Map<Boolean, SObject> indexByBooleans(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<Boolean, SObject> indexed = new Map<Boolean, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Boolean) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Boolean, SObject> indexByBooleans(Schema.SObjectField field) {
+		Map<Boolean, SObject> indexed = new Map<Boolean, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Boolean) rec.get(field), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Date, SObject> indexByDates(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<Date, SObject> indexed = new Map<Date, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Date) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Date, SObject> indexByDates(Schema.SObjectField field) {
+		Map<Date, SObject> indexed = new Map<Date, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Date) rec.get(field), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Datetime, SObject> indexByDatetimes(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<Datetime, SObject> indexed = new Map<Datetime, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Datetime) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Datetime, SObject> indexByDatetimes(Schema.SObjectField field) {
+		Map<Datetime, SObject> indexed = new Map<Datetime, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Datetime) rec.get(field), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Decimal, SObject> indexByDecimals(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<Decimal, SObject> indexed = new Map<Decimal, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Decimal) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Decimal, SObject> indexByDecimals(Schema.SObjectField field) {
+		Map<Decimal, SObject> indexed = new Map<Decimal, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Decimal) rec.get(field), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Id, SObject> indexByIds(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<Id, SObject> indexed = new Map<Id, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Id) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<Id, SObject> indexByIds(Schema.SObjectField field) {
+		Map<Id, SObject> indexed = new Map<Id, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((Id) rec.get(field), rec);
+		}
+		return indexed;
+	}
+
+	public Map<String, SObject> indexByStrings(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Map<String, SObject> indexed = new Map<String, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((String) path.read(rec), rec);
+		}
+		return indexed;
+	}
+
+	public Map<String, SObject> indexByStrings(Schema.SObjectField field) {
+		Map<String, SObject> indexed = new Map<String, SObject>();
+		for (SObject rec : this.records) {
+			indexed.put((String) rec.get(field), rec);
+		}
+		return indexed;
 	}
 
 	public SObjectCollection pick(List<Schema.SObjectField> fields) {
@@ -298,18 +609,46 @@ public with sharing class SObjectCollection {
 	}
 
 	public SObjectCollection pick(Set<String> apiFieldNames) {
-		List<SObject> picked = new List<SObject>();
-		for (SObject record : this.records) {
-			SObject result = record.getSObjectType().newSObject();
-			Map<String, Object> fieldMap = record.getPopulatedFieldsAsMap();
-			for (String fieldName : apiFieldNames) {
-				if (fieldMap.containsKey(fieldName)) {
+		Integer size = this.records.size();
+		List<SObject> picked = new SObject[size];
+		// field names valid for each SObject type, resolved once per type rather than once per record
+		Map<Schema.SObjectType, List<String>> fieldsByType = new Map<Schema.SObjectType, List<String>>();
+		Schema.SObjectType lastType;
+		List<String> lastFields;
+		for (Integer i = 0; i < size; i++) {
+			SObject record = this.records[i];
+			Schema.SObjectType recordType = record.getSObjectType();
+			if (recordType != lastType) {
+				lastFields = fieldsByType.get(recordType);
+				if (lastFields == null) {
+					lastFields = pickableFields(record, apiFieldNames);
+					fieldsByType.put(recordType, lastFields);
+				}
+				lastType = recordType;
+			}
+			SObject result = recordType.newSObject();
+			for (String fieldName : lastFields) {
+				if (record.isSet(fieldName)) {
 					result.put(fieldName, record.get(fieldName));
 				}
 			}
-			picked.add(result);
+			picked[i] = result;
 		}
-		return SObjectCollection.of(picked);
+		return new SObjectCollection(picked);
+	}
+
+	// names that are not fields of the record's type are skipped, as they never appear among populated fields
+	private static List<String> pickableFields(SObject record, Set<String> apiFieldNames) {
+		List<String> valid = new List<String>();
+		for (String fieldName : apiFieldNames) {
+			try {
+				record.isSet(fieldName);
+				valid.add(fieldName);
+			} catch (SObjectException e) {
+				// not a field on this SObject type
+			}
+		}
+		return valid;
 	}
 
 	public SObjectCollection pick(List<String> apiFieldNames) {
@@ -317,53 +656,56 @@ public with sharing class SObjectCollection {
 	}
 
 	public SObjectCollection mapAll(SObjectToSObjectFunction fn) {
-		List<SObject> mapped = new List<SObject>();
-		for (SObject record : this.records) {
-			mapped.add(fn.call(record));
+		Integer size = this.records.size();
+		List<SObject> mapped = new SObject[size];
+		for (Integer i = 0; i < size; i++) {
+			mapped[i] = fn.call(this.records[i]);
 		}
-		return SObjectCollection.of(mapped);
+		return new SObjectCollection(mapped);
 	}
 
 	public ObjectCollection mapAll(SObjectToObjectFunction fn) {
-		List<Object> mapped = new List<Object>();
-		for (SObject record : this.records) {
-			mapped.add(fn.call(record));
+		Integer size = this.records.size();
+		List<Object> mapped = new Object[size];
+		for (Integer i = 0; i < size; i++) {
+			mapped[i] = fn.call(this.records[i]);
 		}
 		return ObjectCollection.of(mapped);
 	}
 
 	public SObjectCollection mapSome(SObjectPredicate predicate, SObjectToSObjectFunction fn) {
-		List<SObject> transformed = new List<SObject>();
-		for (SObject record : this.records) {
-			if (predicate.call(record)) {
-				transformed.add(fn.call(record));
-			} else {
-				transformed.add(record);
-			}
+		Integer size = this.records.size();
+		List<SObject> transformed = new SObject[size];
+		for (Integer i = 0; i < size; i++) {
+			SObject record = this.records[i];
+			transformed[i] = predicate.call(record) ? fn.call(record) : record;
 		}
-		return SObjectCollection.of(transformed);
+		return new SObjectCollection(transformed);
 	}
 
 	public DecimalCollection mapToDecimal(Schema.SObjectField field) {
-		return mapToDecimal(field.getDescribe().getName());
+		return DecimalCollection.of(pluckDecimals(field));
 	}
 
 	public DecimalCollection mapToDecimal(String relation) {
-		List<Decimal> decimals = new List<Decimal>();
-		for (SObject record : this.records) {
-			decimals.add((Decimal) this.fieldReader.read(record, relation));
-		}
-		return DecimalCollection.of(decimals);
+		return DecimalCollection.of(pluckDecimals(relation));
 	}
 
 	public DoubleCollection mapToDouble(Schema.SObjectField field) {
-		return mapToDouble(field.getDescribe().getName());
+		Integer size = this.records.size();
+		List<Double> doubles = new Double[size];
+		for (Integer i = 0; i < size; i++) {
+			doubles[i] = (Double) this.records[i].get(field);
+		}
+		return DoubleCollection.of(doubles);
 	}
 
 	public DoubleCollection mapToDouble(String relation) {
-		List<Double> doubles = new List<Double>();
-		for (SObject record : this.records) {
-			doubles.add((Double) this.fieldReader.read(record, relation));
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Double> doubles = new Double[size];
+		for (Integer i = 0; i < size; i++) {
+			doubles[i] = (Double) path.read(this.records[i]);
 		}
 		return DoubleCollection.of(doubles);
 	}

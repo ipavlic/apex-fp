@@ -4,6 +4,15 @@
 
 Additional conditions can be defined with `also()`, or its alias `field()`, to create complex matching functions.
 
+Completing a condition returns a **new** `MatchFields`, and the one it was built from is left unchanged. A shared base predicate can therefore be extended in several directions without the branches affecting each other:
+
+```apex
+MatchFields customers = Fn.Match.field(Account.Type).equals('Customer');
+MatchFields largeCustomers = customers.also(Account.AnnualRevenue).greaterThan(1000000);
+MatchFields smallCustomers = customers.also(Account.AnnualRevenue).lessThan(10000);
+// customers still only checks Type
+```
+
 ## also() (alias: field())
 
 Adds another field condition to the chain, returning an [`IncompleteMatchFields`](IncompleteMatchFields) to specify the comparison operation.

@@ -75,4 +75,39 @@ private class MapToSObjectTest {
 		System.Assert.areEqual(account.Description, opp.Description);
 		System.Assert.areEqual(account.AnnualRevenue, opp.Amount);
 	}
+
+	@IsTest
+	private static void mappingIsReusableAcrossRecords() {
+		MapToSObject mapTo = new MapToSObject(Task.SObjectType)
+			.setField(Task.Subject, 'Follow up')
+			.mapField(Task.Description, Opportunity.Name);
+		Task first = (Task) mapTo.call(new Opportunity(Name = 'First'));
+		Task second = (Task) mapTo.call(new Opportunity(Name = 'Second'));
+		System.Assert.areEqual('Follow up', first.Subject);
+		System.Assert.areEqual('First', first.Description);
+		System.Assert.areEqual('Follow up', second.Subject);
+		System.Assert.areEqual('Second', second.Description);
+	}
+
+	@IsTest
+	private static void mappingsAddedAfterCallAreUsed() {
+		MapToSObject mapTo = new MapToSObject(Task.SObjectType).setField(Task.Subject, 'Follow up');
+		mapTo.call(new Opportunity(Name = 'First'));
+		mapTo.mapField(Task.Description, Opportunity.Name).setField(Task.Subject, 'Call');
+		Task task = (Task) mapTo.call(new Opportunity(Name = 'Second'));
+		System.Assert.areEqual('Call', task.Subject);
+		System.Assert.areEqual('Second', task.Description);
+	}
+
+	@IsTest
+	private static void prototypeWithRelatedRecordSetsRelationship() {
+		Account account = new Account(Name = 'Parent');
+		Contact mapped = (Contact) new MapToSObject(Contact.SObjectType)
+			.setFields(new Contact(LastName = 'Doe', Account = account))
+			.mapField(Contact.Description, Opportunity.Name)
+			.call(new Opportunity(Name = 'Opp'));
+		System.Assert.areEqual('Doe', mapped.LastName);
+		System.Assert.areEqual('Parent', mapped.Account.Name);
+		System.Assert.areEqual('Opp', mapped.Description);
+	}
 }
