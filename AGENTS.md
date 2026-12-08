@@ -41,6 +41,6 @@ The number of lines doesn't matter in itself. Duplication is acceptable whenever
 - **Language:** Apex, source API version 68.0. Indent with tabs.
 - **Layout:** `force-app/main/default/classes/` with `collection/`, `function/` (`function/interface/` for interfaces), `stream/` and `util/`. Tests go in `test/`, mirroring that structure.
 - **Tests:** every change needs tests. Use `@IsTest(IsParallel=true)` where possible, and build records in memory with `TestUtility.getFakeId` rather than DML. CI runs the tests in a scratch org (`.github/workflows/ci.yml`).
-- **Sharing:** the library doesn't query the database. Keep sharing declarations consistent across classes.
+- **Sharing:** the library doesn't query the database. Declare every class `with sharing` (interfaces and enums can't have a declaration), so code scanners don't flag it.
 - **Docs:** public API docs live in `website/docs/api/`. Update the matching page when you change a public method. Doc file names must match Apex class names.
 - **Public API:** treat every `public` member as API that users depend on. Prefer additive changes, and call out behaviour changes, such as how nulls or string case are handled, explicitly.

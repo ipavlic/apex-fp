@@ -1,4 +1,4 @@
-public class DecimalCollection {
+public with sharing class DecimalCollection {
 	private final List<Decimal> decimals;
 
 	public static DecimalCollection of(Iterable<Decimal> decimals) {

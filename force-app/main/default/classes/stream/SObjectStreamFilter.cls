@@ -1,9 +1,9 @@
 public with sharing class SObjectStreamFilter extends SObjectStream {
-	
+
 	private SObjectPredicate predicate;
 	private SObject next;
 	private Boolean hasNext;
-	
+
 	public SObjectStreamFilter(Iterator<SObject> recordsIterator, SObjectPredicate predicate) {
 		super(recordsIterator);
 		this.predicate = predicate;

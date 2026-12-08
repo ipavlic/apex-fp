@@ -1,4 +1,4 @@
-public class MatchRecordFields implements SObjectPredicate {
+public with sharing class MatchRecordFields implements SObjectPredicate {
 	// prototype fields and values are captured once at construction, so call() does no allocation.
 	// Changes to the prototype after construction are not seen.
 	private final List<String> fieldNames;

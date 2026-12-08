@@ -1,4 +1,4 @@
-public class PrimitiveComparer {
+public with sharing class PrimitiveComparer {
 	public Integer compareBooleans(Boolean a, Boolean b) {
 		return (a == b) ? 0 : (a ? 1 : -1);
 	}

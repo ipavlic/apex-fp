@@ -1,4 +1,4 @@
-public class MatchFields implements SObjectPredicate {
+public with sharing class MatchFields implements SObjectPredicate {
 
 	private final List<MatchFieldCondition> conditions;
 

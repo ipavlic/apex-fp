@@ -1,4 +1,4 @@
-public class MatchFieldCondition {
+public with sharing class MatchFieldCondition {
 
 	private static final PrimitiveComparer primitiveComparer = new PrimitiveComparer();
 

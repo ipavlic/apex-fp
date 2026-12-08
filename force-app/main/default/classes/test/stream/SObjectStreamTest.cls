@@ -9,7 +9,7 @@ private class SObjectStreamTest {
 			new Account(Name = 'Wrong', AnnualRevenue = 150)
 		};
 		Iterator<SObject> iter = SObjectStream.of(accounts).filter(Fn.Match.field(Account.Name).equals('Ok'));
-		
+
 		List<SObject> filtered = new List<SObject>();
 		while (iter.hasNext()) {
 			filtered.add(iter.next());
@@ -58,7 +58,7 @@ private class SObjectStreamTest {
 			new Account(Name = 'Wrong', AnnualRevenue = 150)
 		};
 		Iterator<SObject> iter = SObjectStream.of(accounts).filter(Fn.Match.field(Account.Name).equals('Ok')).filter(Fn.Match.field(Account.AnnualRevenue).equals(150));
-		
+
 		List<SObject> filtered = new List<SObject>();
 		while (iter.hasNext()) {
 			filtered.add(iter.next());
@@ -75,13 +75,13 @@ private class SObjectStreamTest {
 			new Account(Name = 'Ok', AnnualRevenue = 150),
 			new Account(Name = 'Wrong', AnnualRevenue = 150)
 		};
-		Iterator<SObject> iter = SObjectStream.of(accounts).remove(Fn.Match.field(Account.Name).equals('Wrong'));		
-		
+		Iterator<SObject> iter = SObjectStream.of(accounts).remove(Fn.Match.field(Account.Name).equals('Wrong'));
+
 		List<SObject> filtered = new List<SObject>();
 		while (iter.hasNext()) {
 			filtered.add(iter.next());
 		}
-		
+
 		System.Assert.areEqual(2, filtered.size());
 		System.Assert.areEqual(accounts[0], filtered[0]);
 		System.Assert.areEqual(accounts[2], filtered[1]);

@@ -1,6 +1,6 @@
 public with sharing class SObjectStreamMap extends SObjectStream {
 	private SObjectToSObjectFunction fn;
-	
+
 	public SObjectStreamMap(Iterator<SObject> recordsIterator, SObjectToSObjectFunction fn) {
 		super(recordsIterator);
 		this.fn = fn;

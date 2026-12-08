@@ -1,6 +1,6 @@
 @IsTest(IsParallel=true)
 private class MapToObjectTest {
-	
+
 	private class MappingTarget {
 		public String name;
 		public MappingTarget child;
@@ -25,7 +25,7 @@ private class MapToObjectTest {
 		MapToObject m = new MapToObject(MappingTarget.class).setFields(
 			new Map<String, Object>{
 				'name' => 'foo',
-				'child.name' => 'bar' 
+				'child.name' => 'bar'
 			});
 		MappingTarget mapped = (MappingTarget) m.call(new Account(Name = 'foo'));
 		System.Assert.areEqual('foo', mapped.name);
@@ -59,7 +59,7 @@ private class MapToObjectTest {
 		MapToObject m = new MapToObject(MappingTarget.class).mapFields(
 			new Map<String, String>{
 				'name' => 'Name',
-				'child.name' => 'Name' 
+				'child.name' => 'Name'
 			});
 		MappingTarget mapped = (MappingTarget) m.call(new Account(Name = 'foo'));
 		System.Assert.areEqual('foo', mapped.name);
@@ -71,7 +71,7 @@ private class MapToObjectTest {
 		MapToObject m = new MapToObject(MappingTarget.class).mapFields(
 			new Map<String, Schema.SObjectField>{
 				'name' => Account.Name,
-				'child.name' => Account.Name 
+				'child.name' => Account.Name
 			});
 		MappingTarget mapped = (MappingTarget) m.call(new Account(Name = 'foo'));
 		System.Assert.areEqual('foo', mapped.name);

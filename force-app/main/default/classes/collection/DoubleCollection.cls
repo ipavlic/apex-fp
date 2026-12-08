@@ -1,4 +1,4 @@
-public class DoubleCollection {
+public with sharing class DoubleCollection {
 	private final List<Double> doubles;
 
 	public static DoubleCollection of(Iterable<Double> doubles) {

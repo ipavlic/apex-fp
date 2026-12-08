@@ -1,9 +1,9 @@
 public with sharing class SObjectStreamRemove extends SObjectStream {
-	
+
 	private SObjectPredicate predicate;
 	private SObject next;
 	private Boolean hasNext;
-	
+
 	public SObjectStreamRemove(Iterator<SObject> recordsIterator, SObjectPredicate predicate) {
 		super(recordsIterator);
 		this.predicate = predicate;

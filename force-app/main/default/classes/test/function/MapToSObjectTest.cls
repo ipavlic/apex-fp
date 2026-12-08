@@ -1,6 +1,6 @@
 @IsTest(IsParallel=true)
 private class MapToSObjectTest {
-	
+
 	@IsTest
 	private static void testSetFieldWithFieldValue() {
 		Opportunity opp = new Opportunity();

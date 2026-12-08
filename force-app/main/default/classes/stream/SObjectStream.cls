@@ -1,5 +1,5 @@
 public with sharing virtual class SObjectStream implements Iterator<SObject>, Iterable<SObject> {
-    
+
 	protected Iterator<SObject> recordsIterator;
 	// true for a stream made by of(), which only passes its iterator through
 	private Boolean isSource = false;

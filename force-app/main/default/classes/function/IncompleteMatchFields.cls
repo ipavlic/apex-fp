@@ -1,4 +1,4 @@
-public class IncompleteMatchFields {
+public with sharing class IncompleteMatchFields {
 	private final MatchFields baseMatch;
 	private final String fieldPath;
 
