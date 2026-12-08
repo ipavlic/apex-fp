@@ -595,6 +595,181 @@ public with sharing class SObjectCollection {
 		return indexed;
 	}
 
+	public enum SortOrder { ASCENDING, DESCENDING }
+
+	public enum NullsOrder { FIRST, LAST }
+
+	/**
+	 * Returns the records sorted by `field`, in ascending order with null values first, as in SOQL.
+	 * Text is compared case-insensitively. Records with equal values keep their order.
+	 */
+	public SObjectCollection sortBy(Schema.SObjectField field) {
+		return sortBy(field, SortOrder.ASCENDING, NullsOrder.FIRST);
+	}
+
+	/**
+	 * Returns the records sorted by `field` in `order`. As in SOQL, null values come first in ascending order
+	 * and last in descending order.
+	 */
+	public SObjectCollection sortBy(Schema.SObjectField field, SortOrder order) {
+		return sortBy(field, order, order == SortOrder.DESCENDING ? NullsOrder.LAST : NullsOrder.FIRST);
+	}
+
+	public SObjectCollection sortBy(Schema.SObjectField field, SortOrder order, NullsOrder nullsPosition) {
+		Integer size = this.records.size();
+		List<Object> keys = new Object[size];
+		for (Integer i = 0; i < size; i++) {
+			keys[i] = this.records[i].get(field);
+		}
+		return sortByKeys(keys, order, nullsPosition);
+	}
+
+	/**
+	 * Returns the records sorted by the value at `relation`, which can be a field or a relation path such as
+	 * `Account.Name`, in ascending order with null values first.
+	 */
+	public SObjectCollection sortBy(String relation) {
+		return sortBy(relation, SortOrder.ASCENDING, NullsOrder.FIRST);
+	}
+
+	public SObjectCollection sortBy(String relation, SortOrder order) {
+		return sortBy(relation, order, order == SortOrder.DESCENDING ? NullsOrder.LAST : NullsOrder.FIRST);
+	}
+
+	public SObjectCollection sortBy(String relation, SortOrder order, NullsOrder nullsPosition) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Integer size = this.records.size();
+		List<Object> keys = new Object[size];
+		for (Integer i = 0; i < size; i++) {
+			keys[i] = path.read(this.records[i]);
+		}
+		return sortByKeys(keys, order, nullsPosition);
+	}
+
+	/**
+	 * Sorts records by keys read once per record. Records are grouped by key, the distinct keys are sorted
+	 * with the native List.sort(), and the groups are joined in key order. This is stable, and far cheaper
+	 * than a Comparator that reads both records on every comparison.
+	 */
+	private SObjectCollection sortByKeys(List<Object> keys, SortOrder order, NullsOrder nullsPosition) {
+		if (order == null) {
+			throw new IllegalArgumentException('Sort order must not be null');
+		}
+		if (nullsPosition == null) {
+			throw new IllegalArgumentException('Nulls order must not be null');
+		}
+		Integer size = keys.size();
+		Object sample;
+		for (Integer i = 0; i < size && sample == null; i++) {
+			sample = keys[i];
+		}
+		if (sample == null) {
+			return new SObjectCollection(new List<SObject>(this.records));
+		}
+		List<SObject> nullRecords = new List<SObject>();
+		Map<Object, List<SObject>> groups = new Map<Object, List<SObject>>();
+		Boolean isText = sample instanceof String;
+		// Integer, Long and Double keys are cast to Decimal, so they match the sorted Decimal keys
+		Boolean isNumber = !isText && sample instanceof Decimal;
+		for (Integer i = 0; i < size; i++) {
+			Object key = keys[i];
+			SObject record = this.records[i];
+			if (key == null) {
+				nullRecords.add(record);
+				continue;
+			}
+			if (isText) {
+				key = ((String) key).toLowerCase();
+			} else if (isNumber) {
+				key = (Decimal) key;
+			}
+			List<SObject> grouped = groups.get(key);
+			if (grouped == null) {
+				grouped = new List<SObject>();
+				groups.put(key, grouped);
+			}
+			grouped.add(record);
+		}
+
+		List<Object> sortedKeys = sortKeys(groups.keySet(), sample);
+		List<SObject> sorted = new List<SObject>();
+		if (nullsPosition == NullsOrder.FIRST) {
+			sorted.addAll(nullRecords);
+		}
+		Integer keyCount = sortedKeys.size();
+		if (order == SortOrder.ASCENDING) {
+			for (Integer i = 0; i < keyCount; i++) {
+				sorted.addAll(groups.get(sortedKeys[i]));
+			}
+		} else {
+			for (Integer i = keyCount - 1; i >= 0; i--) {
+				sorted.addAll(groups.get(sortedKeys[i]));
+			}
+		}
+		if (nullsPosition == NullsOrder.LAST) {
+			sorted.addAll(nullRecords);
+		}
+		return new SObjectCollection(sorted);
+	}
+
+	// sorts distinct keys natively in a list of their own type; the sample decides the type
+	private static List<Object> sortKeys(Set<Object> keys, Object sample) {
+		if (sample instanceof String) {
+			// Ids are Strings too, and are compared like text
+			List<String> typed = new List<String>();
+			for (Object key : keys) {
+				typed.add((String) key);
+			}
+			typed.sort();
+			return typed;
+		}
+		if (sample instanceof Decimal) {
+			// Integer, Long and Double values are all Decimals
+			List<Decimal> typed = new List<Decimal>();
+			for (Object key : keys) {
+				typed.add((Decimal) key);
+			}
+			typed.sort();
+			return typed;
+		}
+		// a Date value also passes instanceof Datetime, so Date is checked first
+		if (sample instanceof Date) {
+			List<Date> typed = new List<Date>();
+			for (Object key : keys) {
+				typed.add((Date) key);
+			}
+			typed.sort();
+			return typed;
+		}
+		if (sample instanceof Datetime) {
+			List<Datetime> typed = new List<Datetime>();
+			for (Object key : keys) {
+				typed.add((Datetime) key);
+			}
+			typed.sort();
+			return typed;
+		}
+		if (sample instanceof Time) {
+			List<Time> typed = new List<Time>();
+			for (Object key : keys) {
+				typed.add((Time) key);
+			}
+			typed.sort();
+			return typed;
+		}
+		if (sample instanceof Boolean) {
+			List<Object> typed = new List<Object>();
+			if (keys.contains(false)) {
+				typed.add(false);
+			}
+			if (keys.contains(true)) {
+				typed.add(true);
+			}
+			return typed;
+		}
+		throw new IllegalArgumentException('Cannot sort by values of this type');
+	}
+
 	public SObjectCollection pick(List<Schema.SObjectField> fields) {
 		return pick(new Set<Schema.SObjectField>(fields));
 	}

@@ -1134,4 +1134,134 @@ private class SObjectCollectionTest {
 		Map<String, SObject> byName = SObjectCollection.of(new List<Account>{unnamed}).indexByStrings(Account.Name);
 		System.Assert.areEqual(unnamed, byName.get(null));
 	}
+
+	private static List<String> names(SObjectCollection c) {
+		return c.pluckStrings(Account.Name);
+	}
+
+	@IsTest
+	private static void sortByTextIsCaseInsensitiveAndStable() {
+		List<Account> accounts = new List<Account>{
+			new Account(Name = 'b', Description = '1'),
+			new Account(Name = 'A', Description = '2'),
+			new Account(Name = 'B', Description = '3'),
+			new Account(Name = 'a', Description = '4')
+		};
+		SObjectCollection sorted = SObjectCollection.of(accounts).sortBy(Account.Name);
+		System.Assert.areEqual(new List<String>{ 'A', 'a', 'b', 'B' }, names(sorted));
+		System.Assert.areEqual(new List<String>{ '2', '4', '1', '3' }, sorted.pluckStrings(Account.Description));
+		System.Assert.areEqual('b', accounts[0].Name, 'The original list should be unchanged');
+	}
+
+	@IsTest
+	private static void sortByDescendingPutsNullsLast() {
+		List<Account> accounts = new List<Account>{
+			new Account(Name = 'Mid', AnnualRevenue = 100),
+			new Account(Name = 'None'),
+			new Account(Name = 'Low', AnnualRevenue = 5.5),
+			new Account(Name = 'High', AnnualRevenue = 1000)
+		};
+		SObjectCollection c = SObjectCollection.of(accounts);
+		System.Assert.areEqual(new List<String>{ 'None', 'Low', 'Mid', 'High' }, names(c.sortBy(Account.AnnualRevenue)));
+		System.Assert.areEqual(
+			new List<String>{ 'High', 'Mid', 'Low', 'None' },
+			names(c.sortBy(Account.AnnualRevenue, SObjectCollection.SortOrder.DESCENDING))
+		);
+		System.Assert.areEqual(
+			new List<String>{ 'Low', 'Mid', 'High', 'None' },
+			names(c.sortBy('AnnualRevenue', SObjectCollection.SortOrder.ASCENDING, SObjectCollection.NullsOrder.LAST))
+		);
+		System.Assert.areEqual(
+			new List<String>{ 'None', 'High', 'Mid', 'Low' },
+			names(c.sortBy(Account.AnnualRevenue, SObjectCollection.SortOrder.DESCENDING, SObjectCollection.NullsOrder.FIRST))
+		);
+	}
+
+	@IsTest
+	private static void sortByMixesIntegerAndDecimalValues() {
+		List<Account> accounts = new List<Account>{
+			new Account(Name = 'Ten', NumberOfEmployees = 10),
+			new Account(Name = 'Two', NumberOfEmployees = 2),
+			new Account(Name = 'Nine', NumberOfEmployees = 9)
+		};
+		System.Assert.areEqual(new List<String>{ 'Two', 'Nine', 'Ten' }, names(SObjectCollection.of(accounts).sortBy(Account.NumberOfEmployees)));
+	}
+
+	@IsTest
+	private static void sortBySupportsDatesDatetimesTimesBooleansAndIds() {
+		Date today = Date.today();
+		List<Contact> people = new List<Contact>{
+			new Contact(LastName = 'Late', Birthdate = today.addDays(2), DoNotCall = true),
+			new Contact(LastName = 'Early', Birthdate = today.addDays(-2), DoNotCall = false),
+			new Contact(LastName = 'Now', Birthdate = today, DoNotCall = true)
+		};
+		SObjectCollection contacts = SObjectCollection.of(people);
+		System.Assert.areEqual(new List<String>{ 'Early', 'Now', 'Late' }, contacts.sortBy(Contact.Birthdate).pluckStrings(Contact.LastName));
+		System.Assert.areEqual(new List<String>{ 'Early', 'Late', 'Now' }, contacts.sortBy(Contact.DoNotCall).pluckStrings(Contact.LastName));
+		System.Assert.areEqual(
+			new List<String>{ 'Late', 'Now', 'Early' },
+			contacts.sortBy(Contact.DoNotCall, SObjectCollection.SortOrder.DESCENDING).pluckStrings(Contact.LastName)
+		);
+
+		Datetime now = Datetime.now();
+		List<Event> events = new List<Event>{
+			new Event(Subject = 'Second', ActivityDateTime = now.addHours(1)),
+			new Event(Subject = 'First', ActivityDateTime = now)
+		};
+		System.Assert.areEqual(new List<String>{ 'First', 'Second' }, SObjectCollection.of(events).sortBy(Event.ActivityDateTime).pluckStrings(Event.Subject));
+
+		List<BusinessHours> hours = new List<BusinessHours>{
+			new BusinessHours(Name = 'Nine', MondayStartTime = Time.newInstance(9, 0, 0, 0)),
+			new BusinessHours(Name = 'Seven', MondayStartTime = Time.newInstance(7, 0, 0, 0))
+		};
+		System.Assert.areEqual(new List<String>{ 'Seven', 'Nine' }, SObjectCollection.of(hours).sortBy(BusinessHours.MondayStartTime).pluckStrings(BusinessHours.Name));
+
+		List<Account> accounts = testAccounts();
+		List<Id> sortedIds = SObjectCollection.of(new List<Account>{ accounts[2], accounts[0], accounts[1] }).sortBy(Account.Id).pluckIds();
+		System.Assert.areEqual(new List<Id>{ accounts[0].Id, accounts[1].Id, accounts[2].Id }, sortedIds);
+	}
+
+	@IsTest
+	private static void sortByRelationPath() {
+		List<Opportunity> opps = new List<Opportunity>{
+			new Opportunity(Name = 'Beta deal', Account = new Account(Name = 'beta')),
+			new Opportunity(Name = 'No account name', Account = new Account()),
+			new Opportunity(Name = 'Alpha deal', Account = new Account(Name = 'Alpha'))
+		};
+		System.Assert.areEqual(
+			new List<String>{ 'No account name', 'Alpha deal', 'Beta deal' },
+			SObjectCollection.of(opps).sortBy('Account.Name').pluckStrings(Opportunity.Name)
+		);
+	}
+
+	@IsTest
+	private static void sortByHandlesEmptyAndAllNullCollections() {
+		System.Assert.isTrue(SObjectCollection.of(new List<Account>()).sortBy(Account.Name).isEmpty());
+		List<Account> unnamed = new List<Account>{ new Account(Description = '1'), new Account(Description = '2') };
+		SObjectCollection sorted = SObjectCollection.of(unnamed).sortBy(Account.Name, SObjectCollection.SortOrder.DESCENDING);
+		System.Assert.areEqual(new List<String>{ '1', '2' }, sorted.pluckStrings(Account.Description));
+	}
+
+	@IsTest
+	private static void sortByRejectsNullOrdersAndUnsupportedTypes() {
+		SObjectCollection c = SObjectCollection.of(testAccounts());
+		try {
+			c.sortBy(Account.Name, null);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Sort order must not be null', e.getMessage());
+		}
+		try {
+			c.sortBy(Account.Name, SObjectCollection.SortOrder.ASCENDING, null);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Nulls order must not be null', e.getMessage());
+		}
+		try {
+			SObjectCollection.of(new List<Attachment>{ new Attachment(Body = Blob.valueOf('x')) }).sortBy(Attachment.Body);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Cannot sort by values of this type', e.getMessage());
+		}
+	}
 }
