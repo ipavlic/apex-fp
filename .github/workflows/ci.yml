@@ -53,4 +53,4 @@ jobs:
 
       - name: Delete scratch org
         if: always()
-        run: sf org delete scratch --no-prompt
+        run: sf org delete scratch --target-org test-scratch --no-prompt
