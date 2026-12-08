@@ -27,6 +27,8 @@ public with sharing class MatchFieldCondition {
 	private final SObjectFieldReader.FieldPath path;
 	private final BinaryOperation relation;
 	private final Object value;
+	// text is compared case-insensitively unless this is set
+	private final Boolean caseSensitive;
 
 	// comparison kinds `value` matches, in compare() order; the first one the field value
 	// also matches decides the comparison, exactly as in PrimitiveComparer.compare
@@ -46,9 +48,14 @@ public with sharing class MatchFieldCondition {
 	private Set<String> stringSet;
 
 	public MatchFieldCondition(String fieldPath, BinaryOperation relation, Object value) {
+		this(fieldPath, relation, value, false);
+	}
+
+	public MatchFieldCondition(String fieldPath, BinaryOperation relation, Object value, Boolean caseSensitive) {
 		this.path = SObjectFieldReader.path(fieldPath);
 		this.relation = relation;
 		this.value = value;
+		this.caseSensitive = caseSensitive == true;
 
 		this.valueKinds = new List<Integer>();
 		if (value != null && relation != BinaryOperation.IS_IN && relation != BinaryOperation.NOT_IN) {
@@ -92,11 +99,15 @@ public with sharing class MatchFieldCondition {
 				this.longSet = (Set<Long>) candidates;
 			} else if (candidates instanceof Set<String>) {
 				kind = SET_STRING;
-				// text matches case-insensitively, like equals: the set is lowercased once here,
-				// and each field value is lowercased in contains()
-				this.stringSet = new Set<String>();
-				for (String candidate : (Set<String>) candidates) {
-					this.stringSet.add(candidate == null ? null : candidate.toLowerCase());
+				if (this.caseSensitive) {
+					this.stringSet = (Set<String>) candidates;
+				} else {
+					// text matches case-insensitively, like equals: the set is lowercased once here,
+					// and each field value is lowercased in contains()
+					this.stringSet = new Set<String>();
+					for (String candidate : (Set<String>) candidates) {
+						this.stringSet.add(candidate == null ? null : candidate.toLowerCase());
+					}
 				}
 			}
 		}
@@ -203,6 +214,9 @@ public with sharing class MatchFieldCondition {
 				}
 				when 6 {
 					if (fieldValue instanceof String) {
+						if (this.caseSensitive) {
+							return ((String) fieldValue).compareTo((String) this.value);
+						}
 						return primitiveComparer.compareStrings((String) fieldValue, (String) this.value);
 					}
 				}
@@ -243,7 +257,10 @@ public with sharing class MatchFieldCondition {
 				return this.longSet.contains((Long) fieldValue);
 			}
 			when 8 {
-				return this.stringSet.contains(fieldValue == null ? null : ((String) fieldValue).toLowerCase());
+				if (this.caseSensitive || fieldValue == null) {
+					return this.stringSet.contains((String) fieldValue);
+				}
+				return this.stringSet.contains(((String) fieldValue).toLowerCase());
 			}
 		}
 		throw new IllegalArgumentException('Provided set type is not supported');

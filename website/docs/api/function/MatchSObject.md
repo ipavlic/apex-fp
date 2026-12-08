@@ -11,7 +11,7 @@
 MatchFields highValue = Fn.Match.field(Opportunity.Amount).greaterThan(100000);
 
 // Record-based matching
-MatchRecordFields prototype = Fn.Match.recordFields(new Account{Status__c = 'Active'});
+MatchRecordFields prototype = Fn.Match.recordFields(new Account(Status__c = 'Active'));
 ```
 
 ## recordFields()
@@ -26,9 +26,9 @@ MatchRecordFields recordFields(SObject prototype)
 **Example**
 ```apex
 // Match accounts with specific name
-MatchRecordFields matcher = Fn.Match.recordFields(new Account{Name = 'Acme Corp'});
-matcher.call(new Account{Name = 'Acme Corp', Industry = 'Tech'}); // true
-matcher.call(new Account{Name = 'Other Corp'}); // false
+MatchRecordFields matcher = Fn.Match.recordFields(new Account(Name = 'Acme Corp'));
+matcher.call(new Account(Name = 'Acme Corp', Industry = 'Tech')); // true
+matcher.call(new Account(Name = 'Other Corp')); // false
 ```
 
 ## field()

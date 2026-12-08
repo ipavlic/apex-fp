@@ -441,4 +441,43 @@ private class MatchFieldsTest {
 		System.Assert.isTrue(new MatchFields().field(Account.Id).isIn(new Set<String>{ upper }).call(company));
 		System.Assert.isTrue(new MatchFields().field(Account.Id).isIn(new Set<Id>{ accountId }).call(company));
 	}
+
+	@IsTest
+	static void caseSensitiveComparesTextExactly() {
+		Account company = new Account(Name = 'Acme', Description = 'Big');
+		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().equals('acme').call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().equals('Acme').call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().notEquals('ACME').call(company));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().isIn(new Set<String>{ 'acme' }).call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().isIn(new List<String>{ 'Acme' }).call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().notIn(new Set<String>{ 'ACME' }).call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().isIn(new Set<String>{ null }).call(new Account()));
+		// 'A' sorts before 'a' when case matters, and equal to it when it does not
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().lessThan('acme').call(company));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).lessThan('acme').call(company));
+	}
+
+	@IsTest
+	static void caseSensitiveAppliesToOneConditionOnly() {
+		Account company = new Account(Name = 'Acme', Description = 'Big');
+		MatchFields mixed = Fn.Match.field(Account.Name).caseSensitive().equals('Acme').also(Account.Description).equals('BIG');
+		System.Assert.isTrue(mixed.call(company));
+		IncompleteMatchFields insensitive = Fn.Match.field(Account.Name);
+		insensitive.caseSensitive();
+		System.Assert.isTrue(insensitive.equals('ACME').call(company), 'caseSensitive() should return a copy');
+	}
+
+	@IsTest
+	static void recordFieldsCaseSensitive() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Account company = new Account(Id = accountId, Name = 'Acme', NumberOfEmployees = 5);
+		MatchRecordFields insensitive = Fn.Match.recordFields(new Account(Name = 'ACME', NumberOfEmployees = 5));
+		System.Assert.isTrue(insensitive.call(company));
+		System.Assert.isFalse(insensitive.caseSensitive().call(company));
+		System.Assert.isTrue(insensitive.call(company), 'caseSensitive() should return a copy');
+		MatchRecordFields exact = Fn.Match.recordFields(new Account(Id = accountId, Name = 'Acme', NumberOfEmployees = 5)).caseSensitive();
+		System.Assert.isTrue(exact.call(company));
+		System.Assert.isFalse(exact.call(new Account(Id = accountId, Name = 'Acme', NumberOfEmployees = 6)));
+		System.Assert.isFalse(exact.call(new Account(Id = accountId, NumberOfEmployees = 5)));
+	}
 }

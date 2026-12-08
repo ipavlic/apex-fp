@@ -27,9 +27,9 @@ MatchRecordFields recordFields(SObject prototype)
 
 **Example**
 ```apex
-MatchRecordFields isMatch = Fn.Match.recordFields(new Account{Name = 'Foo'});
-isMatch.call(new Account{Name = 'Foo', Description = 'Some description'}); // true
-isMatch.call(new Account{Name = 'Bar'}); // false
+MatchRecordFields isMatch = Fn.Match.recordFields(new Account(Name = 'Foo'));
+isMatch.call(new Account(Name = 'Foo', Description = 'Some description')); // true
+isMatch.call(new Account(Name = 'Bar')); // false
 ```
 
 ### Match.field()

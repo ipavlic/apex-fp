@@ -1,6 +1,7 @@
 public with sharing class IncompleteMatchFields {
 	private final MatchFields baseMatch;
 	private final String fieldPath;
+	private Boolean isCaseSensitive = false;
 
 	public IncompleteMatchFields(MatchFields baseMatch, Schema.SObjectField field) {
 		this.baseMatch = baseMatch;
@@ -12,9 +13,19 @@ public with sharing class IncompleteMatchFields {
 		this.fieldPath = fieldPath;
 	}
 
+	/**
+	 * Makes the next condition compare text case-sensitively. Text is compared case-insensitively by default, as in SOQL.
+	 * Applies to this field's condition only.
+	 */
+	public IncompleteMatchFields caseSensitive() {
+		IncompleteMatchFields sensitive = new IncompleteMatchFields(this.baseMatch, this.fieldPath);
+		sensitive.isCaseSensitive = true;
+		return sensitive;
+	}
+
 	// helper for all other methods
 	private MatchFields filterWith(BinaryOperation relation, Object value) {
-		return this.baseMatch.withCondition(new MatchFieldCondition(this.fieldPath, relation, value));
+		return this.baseMatch.withCondition(new MatchFieldCondition(this.fieldPath, relation, value, this.isCaseSensitive));
 	}
 
 	public MatchFields equals(Object value) {

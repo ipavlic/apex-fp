@@ -3,12 +3,31 @@
 `IncompleteMatchFields` starts the fluent interface for building a [`MatchFields`](MatchFields). Adding a condition through methods on the `IncompleteMatchFields` yields a `MatchFields`, which is an [`SObjectPredicate`](SObjectPredicate). The process can be continued to add more field conditions.
 
 :::note Text case
-As in SOQL, text is compared case-insensitively by every condition: `equals('acme')` matches `Acme`, and so does `isIn(new Set<String>{ 'ACME' })`.
+As in SOQL, text is compared case-insensitively by every condition: `equals('acme')` matches `Acme`, and so does `isIn(new Set<String>{ 'ACME' })`. Use [`caseSensitive`](#casesensitive) to compare a field's text exactly.
 :::
 
 :::note Null values
 As in SOQL, a record whose field is `null` never satisfies `lessThan`, `lessThanOrEquals`, `greaterThan` or `greaterThanOrEquals`, and does satisfy `notEquals` with a non-null value.
 :::
+
+## caseSensitive
+
+Makes the next condition compare text case-sensitively, with `String.equals` and `String.compareTo`. It applies to this field's condition only; later conditions added with `also` are case-insensitive again unless they call `caseSensitive` too.
+
+**Signature**
+
+```
+IncompleteMatchFields caseSensitive()
+```
+
+**Example**
+
+```
+SObjectPredicate exactName = Fn.Match.field(Account.Name).caseSensitive().equals('Acme')
+	.also(Account.Industry).equals('technology'); // Industry is still case-insensitive
+exactName.call(new Account(Name = 'Acme', Industry = 'Technology')); // true
+exactName.call(new Account(Name = 'ACME', Industry = 'Technology')); // false
+```
 
 ## equals (alias eq)
 
