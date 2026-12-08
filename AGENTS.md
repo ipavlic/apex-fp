@@ -38,7 +38,7 @@ The number of lines doesn't matter in itself. Duplication is acceptable whenever
 
 ## Other conventions
 
-- **Language:** Apex, source API version 61.0. Indent with tabs.
+- **Language:** Apex, source API version 68.0. Indent with tabs.
 - **Layout:** `force-app/main/default/classes/` with `collection/`, `function/` (`function/interface/` for interfaces), `stream/` and `util/`. Tests go in `test/`, mirroring that structure.
 - **Tests:** every change needs tests. Use `@IsTest(IsParallel=true)` where possible, and build records in memory with `TestUtility.getFakeId` rather than DML. CI runs the tests in a scratch org (`.github/workflows/ci.yml`).
 - **Sharing:** the library doesn't query the database. Keep sharing declarations consistent across classes.
