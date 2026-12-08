@@ -24,9 +24,9 @@ All classes deploy into the subscriber org's global namespace, which has no name
 
 - **Don't add a top-level class without a strong reason.** Prefer an inner class of an existing top-level class.
 - **Inner classes are fine and encouraged** for implementation details: stream stages, conditions, comparers, readers and similar helpers.
-- **Keep the public entry points few and recognizable**: `SObjectCollection`, `SObjectStream`, `Fn`, the other collection and optional types, and the function interfaces users implement. Also keep top-level the types users hold in variables while building, such as `MatchFields`, `MatchRecordFields`, `MapToSObject` and `ModifySObject`: folding those would make every user write `Fn.` in front of them. Types users never name, such as `Fn.MatchSObject`, `Fn.MatchFieldCondition` and `Fn.FieldPath`, are inner classes of `Fn`.
+- **Keep the public entry points few and recognizable**: `SObjectCollection`, `SObjectStream`, `Fn`, the other collection and optional types, and the function interfaces users implement. Everything else is an inner class, mostly of `Fn` (`Fn.MatchFields`, `Fn.MapToSObject`, `Fn.FieldPath` and so on). Users reach the builders through the `Fn` entry points (`Fn.Match`, `Fn.MapTo`, `Fn.Modify`, `Fn.NotNull`) and pass them straight to a collection or stream, so they rarely write the inner class names.
 - **Note Apex's limits on inner classes.** They can't contain their own inner classes or declare static members, so constants, caches and static helpers live in the outer class (see the top of `Fn`). An interface that users implement must stay top-level or be referenced as `Outer.Inner`. Factor this into API design.
-- **Renaming or moving a public class breaks users.** Fold a top-level class into an inner class only if users rarely write its name, and flag it as a breaking change.
+- **Renaming or moving a public class breaks users.** Folding existing top-level classes into inner classes is welcome, but it's a breaking change. Flag it clearly.
 
 ### 3. Lines of code are not a concern
 
@@ -39,8 +39,8 @@ The number of lines doesn't matter in itself. Duplication is acceptable whenever
 ## Other conventions
 
 - **Language:** Apex, source API version 68.0. Indent with tabs.
-- **Layout:** `force-app/main/default/classes/` with `collection/`, `function/` (`function/interface/` for interfaces), `stream/` and `util/`. Tests go in `test/`, mirroring that structure, grouped by area (`FnTest` covers the inner classes of `Fn`, `MatchFieldsTest` covers field matching).
+- **Layout:** `force-app/main/default/classes/` with `collection/`, `function/` (`function/interface/` for interfaces), `stream/` and `util/`. Tests go in `test/`, mirroring that structure, with one test class per top-level class (`FnTest` covers everything inside `Fn`).
 - **Tests:** every change needs tests. Use `@IsTest(IsParallel=true)` where possible, and build records in memory with `TestUtility.getFakeId` rather than DML. CI runs the tests in a scratch org (`.github/workflows/ci.yml`).
 - **Sharing:** the library doesn't query the database. Declare every class `with sharing` (interfaces and enums can't have a declaration), so code scanners don't flag it.
-- **Docs:** public API docs live in `website/docs/api/`. Update the matching page when you change a public method. Doc file names match Apex class names; a page for an inner class is named after the inner class (`MatchSObject.md` documents `Fn.MatchSObject`).
+- **Docs:** public API docs live in `website/docs/api/`. Update the matching page when you change a public method. Doc file names match Apex class names; a page for an inner class is named after the inner class (`MatchFields.md` documents `Fn.MatchFields`).
 - **Public API:** treat every `public` member as API that users depend on. Prefer additive changes, and call out behaviour changes, such as how nulls or string case are handled, explicitly.
