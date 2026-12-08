@@ -5,13 +5,8 @@ public with sharing class MapToSObject implements SObjectToSObjectFunction {
 
 	// frozen views of fieldValues and fieldMappings for call(); rebuilt lazily after any builder change
 	private Boolean frozen = false;
-	private List<String> valueNames;
-	private List<Object> values;
-	private Integer valueCount;
-	// related records (e.g. Account on a Contact) must be set with putSObject, so they are kept apart
-	private List<String> relationshipNames;
-	private List<SObject> relatedRecords;
-	private Integer relationshipCount;
+	// record holding every constant value; call() clones it, which is cheaper than a put per constant
+	private SObject prototype;
 	private List<String> mappingTargets;
 	private List<SObjectFieldReader.FieldPath> mappingSources;
 	private Integer mappingCount;
@@ -75,22 +70,19 @@ public with sharing class MapToSObject implements SObjectToSObjectFunction {
 	}
 
 	private void freeze() {
-		this.valueNames = new List<String>();
-		this.values = new List<Object>();
-		this.relationshipNames = new List<String>();
-		this.relatedRecords = new List<SObject>();
-		for (String name : this.fieldValues.keySet()) {
-			Object value = this.fieldValues.get(name);
-			if (value instanceof SObject) {
-				this.relationshipNames.add(name);
-				this.relatedRecords.add((SObject) value);
-			} else {
-				this.valueNames.add(name);
-				this.values.add(value);
+		this.prototype = null;
+		if (!this.fieldValues.isEmpty()) {
+			this.prototype = this.type.newSObject();
+			for (String name : this.fieldValues.keySet()) {
+				Object value = this.fieldValues.get(name);
+				// related records (e.g. Account on a Contact) must be set with putSObject
+				if (value instanceof SObject) {
+					this.prototype.putSObject(name, (SObject) value);
+				} else {
+					this.prototype.put(name, value);
+				}
 			}
 		}
-		this.valueCount = this.valueNames.size();
-		this.relationshipCount = this.relationshipNames.size();
 
 		this.mappingTargets = new List<String>(this.fieldMappings.keySet());
 		this.mappingCount = this.mappingTargets.size();
@@ -105,13 +97,8 @@ public with sharing class MapToSObject implements SObjectToSObjectFunction {
 		if (!this.frozen) {
 			freeze();
 		}
-		SObject mapped = this.type.newSObject();
-		for (Integer i = 0; i < this.valueCount; i++) {
-			mapped.put(this.valueNames[i], this.values[i]);
-		}
-		for (Integer i = 0; i < this.relationshipCount; i++) {
-			mapped.putSObject(this.relationshipNames[i], this.relatedRecords[i]);
-		}
+		// shallow clone keeping the Id: related records are shared, as they were when set directly
+		SObject mapped = this.prototype == null ? this.type.newSObject() : this.prototype.clone(true, false);
 		for (Integer i = 0; i < this.mappingCount; i++) {
 			mapped.put(this.mappingTargets[i], this.mappingSources[i].read(record));
 		}

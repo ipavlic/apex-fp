@@ -1,9 +1,13 @@
 public with sharing virtual class SObjectStream implements Iterator<SObject>, Iterable<SObject> {
     
 	protected Iterator<SObject> recordsIterator;
+	// true for a stream made by of(), which only passes its iterator through
+	private Boolean isSource = false;
 
 	public static SObjectStream of(Iterable<SObject> records) {
-		return new SObjectStream(records.iterator());
+		SObjectStream stream = new SObjectStream(records.iterator());
+		stream.isSource = true;
+		return stream;
 	}
 
 	protected SObjectStream(Iterator<SObject> recordsIterator) {
@@ -11,15 +15,33 @@ public with sharing virtual class SObjectStream implements Iterator<SObject>, It
 	}
 
 	public SObjectStream filter(SObjectPredicate predicate) {
-		return new SObjectStreamFilter(this, predicate);
+		return fuse(STEP_FILTER, predicate, null);
 	}
 
 	public SObjectStream remove(SObjectPredicate predicate) {
-		return new SObjectStreamRemove(this, predicate);
+		return fuse(STEP_REMOVE, predicate, null);
 	}
 
 	public SObjectStream mapAll(SObjectToSObjectFunction fn) {
-		return new SObjectStreamMap(this, fn);
+		return fuse(STEP_MAP, null, fn);
+	}
+
+	private static final Integer STEP_FILTER = 0;
+	private static final Integer STEP_REMOVE = 1;
+	private static final Integer STEP_MAP = 2;
+
+	/**
+	 * Consecutive filter, remove and mapAll steps are fused into one Pipeline stage, which reads each upstream
+	 * record once and applies the steps in order, instead of passing it through one iterator per step.
+	 */
+	private SObjectStream fuse(Integer kind, SObjectPredicate predicate, SObjectToSObjectFunction fn) {
+		// a record already read by hasNext() must still go through the new step, so then the stage is wrapped instead
+		if (this instanceof Pipeline && !((Pipeline) this).hasNextRecord) {
+			return ((Pipeline) this).withStep(kind, predicate, fn);
+		}
+		// a source stream only passes its iterator through, so the pipeline can read the iterator directly
+		Pipeline pipeline = new Pipeline(this.isSource ? this.recordsIterator : this);
+		return pipeline.withStep(kind, predicate, fn);
 	}
 
 	/**
@@ -72,7 +94,7 @@ public with sharing virtual class SObjectStream implements Iterator<SObject>, It
 		return recordsIterator.next();
 	}
 
-	public List<SObject> toList() {
+	public virtual List<SObject> toList() {
 		List<SObject> records = new List<SObject>();
 		while (hasNext()) {
 			records.add(next());
@@ -140,6 +162,97 @@ public with sharing virtual class SObjectStream implements Iterator<SObject>, It
 			this.nextRecord = null;
 			this.hasNextRecord = false;
 			return result;
+		}
+	}
+
+	private class Pipeline extends SObjectStream {
+		// parallel step lists; predicates[i] is set for STEP_FILTER and STEP_REMOVE, functions[i] for STEP_MAP
+		private final List<Integer> kinds = new List<Integer>();
+		private final List<SObjectPredicate> predicates = new List<SObjectPredicate>();
+		private final List<SObjectToSObjectFunction> functions = new List<SObjectToSObjectFunction>();
+		private Integer stepCount = 0;
+		private SObject nextRecord;
+		private Boolean hasNextRecord = false;
+
+		private Pipeline(Iterator<SObject> recordsIterator) {
+			super(recordsIterator);
+		}
+
+		// returns a new stage, so a stream that was extended twice does not share steps
+		private Pipeline withStep(Integer kind, SObjectPredicate predicate, SObjectToSObjectFunction fn) {
+			if ((kind == STEP_MAP && fn == null) || (kind != STEP_MAP && predicate == null)) {
+				throw new IllegalArgumentException(kind == STEP_MAP ? 'Function must not be null' : 'Predicate must not be null');
+			}
+			Pipeline extended = new Pipeline(this.recordsIterator);
+			extended.kinds.addAll(this.kinds);
+			extended.predicates.addAll(this.predicates);
+			extended.functions.addAll(this.functions);
+			extended.kinds.add(kind);
+			extended.predicates.add(predicate);
+			extended.functions.add(fn);
+			extended.stepCount = this.stepCount + 1;
+			return extended;
+		}
+
+		public override Boolean hasNext() {
+			if (this.hasNextRecord) {
+				return true;
+			}
+			while (this.recordsIterator.hasNext()) {
+				SObject candidate = this.recordsIterator.next();
+				// a dropped record and a mapping that returns null both look like null here,
+				// so the dropped flag keeps null mapping results in the stream
+				Boolean dropped = false;
+				for (Integer i = 0; i < this.stepCount; i++) {
+					Integer kind = this.kinds[i];
+					if (kind == STEP_MAP) {
+						candidate = this.functions[i].call(candidate);
+					} else if (this.predicates[i].call(candidate) != (kind == STEP_FILTER)) {
+						dropped = true;
+						break;
+					}
+				}
+				if (!dropped) {
+					this.nextRecord = candidate;
+					this.hasNextRecord = true;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		public override SObject next() {
+			if (!hasNext()) {
+				throw new NoSuchElementException();
+			}
+			SObject result = this.nextRecord;
+			this.nextRecord = null;
+			this.hasNextRecord = false;
+			return result;
+		}
+
+		public override List<SObject> toList() {
+			List<SObject> records = new List<SObject>();
+			if (this.hasNextRecord) {
+				records.add(next());
+			}
+			while (this.recordsIterator.hasNext()) {
+				SObject candidate = this.recordsIterator.next();
+				Boolean dropped = false;
+				for (Integer i = 0; i < this.stepCount; i++) {
+					Integer kind = this.kinds[i];
+					if (kind == STEP_MAP) {
+						candidate = this.functions[i].call(candidate);
+					} else if (this.predicates[i].call(candidate) != (kind == STEP_FILTER)) {
+						dropped = true;
+						break;
+					}
+				}
+				if (!dropped) {
+					records.add(candidate);
+				}
+			}
+			return records;
 		}
 	}
 }

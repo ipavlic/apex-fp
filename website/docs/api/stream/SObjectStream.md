@@ -4,7 +4,9 @@ sidebar_position: 4
 
 # SObjectStream
 
-`SObjectStream` is a lazy collection of `SObject` instances which implements `Iterator<SObject>`. 
+`SObjectStream` is a lazy collection of `SObject` instances which implements `Iterator<SObject>`.
+
+Consecutive `filter`, `remove` and `mapAll` calls are combined into a single stage, which reads each record once and applies the steps in order. A chain of steps costs about the same as the equivalent `SObjectCollection` calls. These methods throw an `IllegalArgumentException` when the predicate or function is `null`.
 
 ## of
 
@@ -88,6 +90,8 @@ void forEach(SObjectFunction fn)
 ```
 
 ## mapAll
+
+Returns a stream of the results of applying `fn` to each record of this stream. A `null` result stays in the stream.
 
 **Signature**
 

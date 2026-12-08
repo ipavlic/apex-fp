@@ -86,4 +86,6 @@ Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped i
 SObject call(SObject record)
 ```
 
-Create a new `SObject` of defined `type`, sets field values on it to defined ones, and then sets maps field values from source record to target record.
+Creates a new `SObject` of the defined `type` with the defined field values, then copies the mapped field values from the source record to it. A mapped field overrides a field value defined for the same field.
+
+The defined field values are set once, on a template record, and each call clones that template. This is a shallow clone: a related record set as a field value (for example `Account` on a `Contact`) is shared by every mapped record, not copied. An `Id` among the field values is kept.

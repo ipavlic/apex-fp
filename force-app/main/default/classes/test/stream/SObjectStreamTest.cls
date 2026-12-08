@@ -269,4 +269,122 @@ private class SObjectStreamTest {
 		}
 		System.Assert.areEqual(4, SObjectStream.of(streamAccounts()).takeWhile(Fn.NotNull).toList().size());
 	}
+
+	private class Rename implements SObjectToSObjectFunction {
+		public SObject call(SObject record) {
+			return new Account(Name = ((Account) record).Name + '!', AnnualRevenue = ((Account) record).AnnualRevenue);
+		}
+	}
+
+	private class ToNull implements SObjectToSObjectFunction {
+		public SObject call(SObject record) {
+			return null;
+		}
+	}
+
+	@IsTest
+	private static void fusedStepsRunInOrder() {
+		// the second filter sees the mapped records, so it must run after mapAll
+		List<SObject> result = SObjectStream.of(streamAccounts())
+			.filter(Fn.Match.field(Account.AnnualRevenue).lessThan(100))
+			.mapAll(new Rename())
+			.remove(Fn.Match.field(Account.Name).equals('B!'))
+			.filter(Fn.Match.field(Account.Name).isIn(new Set<String>{ 'A!', 'B!', 'D!' }))
+			.toList();
+		System.Assert.areEqual(2, result.size());
+		System.Assert.areEqual('A!', ((Account) result[0]).Name);
+		System.Assert.areEqual('D!', ((Account) result[1]).Name);
+	}
+
+	@IsTest
+	private static void fusedStepsMatchIteration() {
+		SObjectStream stream = SObjectStream.of(streamAccounts())
+			.remove(Fn.Match.field(Account.Name).equals('A'))
+			.mapAll(new Rename());
+		System.Assert.isTrue(stream.hasNext());
+		System.Assert.areEqual('B!', ((Account) stream.next()).Name);
+		// toList continues from where iteration stopped, including a record read by hasNext
+		System.Assert.isTrue(stream.hasNext());
+		List<SObject> rest = stream.toList();
+		System.Assert.areEqual(2, rest.size());
+		System.Assert.areEqual('C!', ((Account) rest[0]).Name);
+		System.Assert.isFalse(stream.hasNext());
+	}
+
+	@IsTest
+	private static void stepAddedAfterHasNextKeepsBufferedRecord() {
+		SObjectStream stream = SObjectStream.of(streamAccounts()).filter(Fn.Match.field(Account.AnnualRevenue).lessThan(100));
+		System.Assert.isTrue(stream.hasNext());
+		List<SObject> result = stream.mapAll(new Rename()).toList();
+		System.Assert.areEqual(3, result.size());
+		// the record read by hasNext() still goes through the step added later
+		System.Assert.areEqual('A!', ((Account) result[0]).Name);
+		System.Assert.areEqual('B!', ((Account) result[1]).Name);
+	}
+
+	@IsTest
+	private static void mapAllResultOfNullStaysInStream() {
+		List<SObject> result = SObjectStream.of(streamAccounts()).mapAll(new ToNull()).toList();
+		System.Assert.areEqual(4, result.size());
+		System.Assert.isNull(result[0]);
+		SObjectStream iterated = SObjectStream.of(streamAccounts()).mapAll(new ToNull());
+		Integer count = 0;
+		while (iterated.hasNext()) {
+			System.Assert.isNull(iterated.next());
+			count++;
+		}
+		System.Assert.areEqual(4, count);
+	}
+
+	@IsTest
+	private static void stepsFuseAroundTake() {
+		List<SObject> result = SObjectStream.of(streamAccounts())
+			.filter(Fn.Match.field(Account.AnnualRevenue).lessThan(100))
+			.take(2)
+			.mapAll(new Rename())
+			.toList();
+		System.Assert.areEqual(2, result.size());
+		System.Assert.areEqual('B!', ((Account) result[1]).Name);
+	}
+
+	@IsTest
+	private static void nullStepsAreRejected() {
+		SObjectStream stream = SObjectStream.of(streamAccounts());
+		for (Integer i = 0; i < 3; i++) {
+			try {
+				if (i == 0) {
+					stream.filter(null);
+				} else if (i == 1) {
+					stream.remove(null);
+				} else {
+					stream.mapAll(null);
+				}
+				System.Assert.fail('Expected an exception for step ' + i);
+			} catch (IllegalArgumentException e) {
+				System.Assert.isTrue(e.getMessage().endsWith('must not be null'));
+			}
+		}
+	}
+
+	@IsTest
+	private static void standaloneStageClassesStillWork() {
+		// these stages are no longer used by SObjectStream, but stay available to code that constructs them
+		List<Account> accounts = streamAccounts();
+		SObjectPredicate small = Fn.Match.field(Account.AnnualRevenue).lessThan(100);
+		List<SObject> filtered = new SObjectStreamFilter(accounts.iterator(), small).toList();
+		List<SObject> remaining = new SObjectStreamRemove(accounts.iterator(), small).toList();
+		List<SObject> mapped = new SObjectStreamMap(accounts.iterator(), new Rename()).toList();
+		System.Assert.areEqual(3, filtered.size());
+		System.Assert.areEqual(1, remaining.size());
+		System.Assert.areEqual('A!', ((Account) mapped[0]).Name);
+
+		Iterator<SObject> empty = new SObjectStreamRemove(new List<SObject>{ accounts[0] }.iterator(), small);
+		System.Assert.isFalse(empty.hasNext());
+		try {
+			empty.next();
+			System.Assert.fail();
+		} catch (NoSuchElementException e) {
+			System.Assert.isTrue(true);
+		}
+	}
 }

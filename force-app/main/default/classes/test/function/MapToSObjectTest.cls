@@ -110,4 +110,48 @@ private class MapToSObjectTest {
 		System.Assert.areEqual('Parent', mapped.Account.Name);
 		System.Assert.areEqual('Opp', mapped.Description);
 	}
+
+	@IsTest
+	private static void mappedRecordsAreIndependentCopies() {
+		MapToSObject mapping = new MapToSObject(Task.SObjectType).setField(Task.Subject, 'Call');
+		Task first = (Task) mapping.call(new Opportunity());
+		first.Subject = 'Changed';
+		Task second = (Task) mapping.call(new Opportunity());
+		System.Assert.areEqual('Call', second.Subject);
+		System.Assert.areNotEqual(first, second);
+	}
+
+	@IsTest
+	private static void constantIdIsKept() {
+		Id taskId = TestUtility.getFakeId(Task.SObjectType);
+		Task task = (Task) new MapToSObject(Task.SObjectType).setFields(new Task(Id = taskId, Subject = 'Call')).call(new Opportunity());
+		System.Assert.areEqual(taskId, task.Id);
+		System.Assert.areEqual('Call', task.Subject);
+	}
+
+	@IsTest
+	private static void nullConstantIsSet() {
+		Task task = (Task) new MapToSObject(Task.SObjectType).setField(Task.Subject, null).call(new Opportunity());
+		System.Assert.isTrue(task.isSet('Subject'));
+		System.Assert.isNull(task.Subject);
+	}
+
+	@IsTest
+	private static void constantsChangedAfterCallAreUsed() {
+		MapToSObject mapping = new MapToSObject(Task.SObjectType).setField(Task.Subject, 'Call');
+		mapping.call(new Opportunity());
+		mapping.setField(Task.Subject, 'Email').setField(Task.Description, 'Follow up');
+		Task task = (Task) mapping.call(new Opportunity());
+		System.Assert.areEqual('Email', task.Subject);
+		System.Assert.areEqual('Follow up', task.Description);
+	}
+
+	@IsTest
+	private static void mappedValueOverridesConstant() {
+		Task task = (Task) new MapToSObject(Task.SObjectType)
+			.setField(Task.Description, 'Constant')
+			.mapField(Task.Description, Opportunity.Name)
+			.call(new Opportunity(Name = 'Mapped'));
+		System.Assert.areEqual('Mapped', task.Description);
+	}
 }
