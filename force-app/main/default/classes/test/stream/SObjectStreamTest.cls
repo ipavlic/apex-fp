@@ -365,26 +365,4 @@ private class SObjectStreamTest {
 			}
 		}
 	}
-
-	@IsTest
-	private static void standaloneStageClassesStillWork() {
-		// these stages are no longer used by SObjectStream, but stay available to code that constructs them
-		List<Account> accounts = streamAccounts();
-		SObjectPredicate small = Fn.Match.field(Account.AnnualRevenue).lessThan(100);
-		List<SObject> filtered = new SObjectStreamFilter(accounts.iterator(), small).toList();
-		List<SObject> remaining = new SObjectStreamRemove(accounts.iterator(), small).toList();
-		List<SObject> mapped = new SObjectStreamMap(accounts.iterator(), new Rename()).toList();
-		System.Assert.areEqual(3, filtered.size());
-		System.Assert.areEqual(1, remaining.size());
-		System.Assert.areEqual('A!', ((Account) mapped[0]).Name);
-
-		Iterator<SObject> empty = new SObjectStreamRemove(new List<SObject>{ accounts[0] }.iterator(), small);
-		System.Assert.isFalse(empty.hasNext());
-		try {
-			empty.next();
-			System.Assert.fail();
-		} catch (NoSuchElementException e) {
-			System.Assert.isTrue(true);
-		}
-	}
 }

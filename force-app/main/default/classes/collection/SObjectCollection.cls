@@ -200,7 +200,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<Boolean> pluckBooleans(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Boolean> results = new Boolean[size];
 		for (Integer i = 0; i < size; i++) {
@@ -219,7 +219,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<Date> pluckDates(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Date> results = new Date[size];
 		for (Integer i = 0; i < size; i++) {
@@ -238,7 +238,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<Datetime> pluckDatetimes(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Datetime> results = new Datetime[size];
 		for (Integer i = 0; i < size; i++) {
@@ -257,7 +257,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<Decimal> pluckDecimals(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Decimal> results = new Decimal[size];
 		for (Integer i = 0; i < size; i++) {
@@ -285,7 +285,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<Id> pluckIds(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Id> results = new Id[size];
 		for (Integer i = 0; i < size; i++) {
@@ -304,7 +304,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public List<String> pluckStrings(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<String> results = new String[size];
 		for (Integer i = 0; i < size; i++) {
@@ -317,7 +317,7 @@ public with sharing class SObjectCollection {
 	// Token overloads read the field directly; String overloads accept relation paths such as 'Account.OwnerId'.
 
 	public Map<Boolean, List<SObject>> groupByBooleans(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Boolean, List<SObject>> grouped = new Map<Boolean, List<SObject>>();
 		for (SObject rec : this.records) {
 			Boolean key = (Boolean) path.read(rec);
@@ -346,7 +346,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Date, List<SObject>> groupByDates(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Date, List<SObject>> grouped = new Map<Date, List<SObject>>();
 		for (SObject rec : this.records) {
 			Date key = (Date) path.read(rec);
@@ -375,7 +375,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Datetime, List<SObject>> groupByDatetimes(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Datetime, List<SObject>> grouped = new Map<Datetime, List<SObject>>();
 		for (SObject rec : this.records) {
 			Datetime key = (Datetime) path.read(rec);
@@ -404,7 +404,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Decimal, List<SObject>> groupByDecimals(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Decimal, List<SObject>> grouped = new Map<Decimal, List<SObject>>();
 		for (SObject rec : this.records) {
 			Decimal key = (Decimal) path.read(rec);
@@ -433,7 +433,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Id, List<SObject>> groupByIds(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Id, List<SObject>> grouped = new Map<Id, List<SObject>>();
 		for (SObject rec : this.records) {
 			Id key = (Id) path.read(rec);
@@ -462,7 +462,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<String, List<SObject>> groupByStrings(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<String, List<SObject>> grouped = new Map<String, List<SObject>>();
 		for (SObject rec : this.records) {
 			String key = (String) path.read(rec);
@@ -494,7 +494,7 @@ public with sharing class SObjectCollection {
 	// Token overloads read the field directly; String overloads accept relation paths.
 
 	public Map<Boolean, SObject> indexByBooleans(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Boolean, SObject> indexed = new Map<Boolean, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((Boolean) path.read(rec), rec);
@@ -511,7 +511,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Date, SObject> indexByDates(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Date, SObject> indexed = new Map<Date, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((Date) path.read(rec), rec);
@@ -528,7 +528,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Datetime, SObject> indexByDatetimes(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Datetime, SObject> indexed = new Map<Datetime, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((Datetime) path.read(rec), rec);
@@ -545,7 +545,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Decimal, SObject> indexByDecimals(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Decimal, SObject> indexed = new Map<Decimal, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((Decimal) path.read(rec), rec);
@@ -562,7 +562,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<Id, SObject> indexByIds(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<Id, SObject> indexed = new Map<Id, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((Id) path.read(rec), rec);
@@ -579,7 +579,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public Map<String, SObject> indexByStrings(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Map<String, SObject> indexed = new Map<String, SObject>();
 		for (SObject rec : this.records) {
 			indexed.put((String) path.read(rec), rec);
@@ -616,7 +616,7 @@ public with sharing class SObjectCollection {
 	 * such as `Account.Name`, in their original order.
 	 */
 	public SObjectCollection distinctBy(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Set<Object> seen = new Set<Object>();
 		List<SObject> distinct = new List<SObject>();
 		for (Integer i = 0, size = this.records.size(); i < size; i++) {
@@ -670,7 +670,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public SObjectCollection sortBy(String relation, SortOrder order, NullsOrder nullsPosition) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Object> keys = new Object[size];
 		for (Integer i = 0; i < size; i++) {
@@ -909,7 +909,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public DoubleCollection mapToDouble(String relation) {
-		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Fn.FieldPath path = Fn.path(relation);
 		Integer size = this.records.size();
 		List<Double> doubles = new Double[size];
 		for (Integer i = 0; i < size; i++) {

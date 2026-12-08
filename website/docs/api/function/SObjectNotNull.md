@@ -1,10 +1,10 @@
-# SObjectNotNull
+# Fn.SObjectNotNull
 
-`SObjectNotNull` implements [`SObjectPredicate`](SObjectPredicate) and returns `true` when the given SObject is not null.
+`Fn.SObjectNotNull` implements [`SObjectPredicate`](SObjectPredicate) and returns `true` when the given SObject is not null.
 
 ## Usage
 
-`SObjectNotNull` is available as a static instance on [`Fn`](Fn) and can be used directly:
+`Fn.SObjectNotNull` is available as a static instance on [`Fn`](Fn) and can be used directly:
 
 ```apex
 // Filter out null records

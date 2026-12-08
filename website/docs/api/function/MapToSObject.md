@@ -1,19 +1,19 @@
-# MapToSobject
+# Fn.MapToSObject
 
 Implements [`SObjectToSObjectFunction`](SObjectToSObjectFunction) and maps values from a source record to an output record. Mappings and values of the output record can be defined through a a fluent interface. It is meant to be used in `mapAll` and `mapSome` functions of [`SObjectCollection`](../collection/SObjectCollection) and [`SObjectStream`](../stream/SObjectStream).
 
-## MapToSObject
+## Fn.MapToSObject
 
 Constructor. `type` defines the type of the `SObject` the function will map to.
 
 **Signature**
 ```
-MapToSObject(Schema.SObjectType type)
+Fn.MapToSObject(Schema.SObjectType type)
 ```
 
 **Example**
 ```
-MapToSObject mapToTask = new MapToSObject(Task.SObjectType);
+Fn.MapToSObject mapToTask = new Fn.MapToSObject(Task.SObjectType);
 ```
 
 ## mapField
@@ -22,14 +22,14 @@ Defines a `target field ← source field` mapping for the function. The value of
 
 **Signature**
 ```
-MapToSObject mapField(String targetFieldName, String sourceFieldRelation)
-MapToSObject mapField(Schema.SObjectField targetField, String sourceFieldRelation)
-MapToSObject mapField(Schema.SObjectField targetField, Schema.SObjectField sourceField)
+Fn.MapToSObject mapField(String targetFieldName, String sourceFieldRelation)
+Fn.MapToSObject mapField(Schema.SObjectField targetField, String sourceFieldRelation)
+Fn.MapToSObject mapField(Schema.SObjectField targetField, Schema.SObjectField sourceField)
 ```
 **Example**
 ```
 //Opportunity opp = ...
-Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped into a Task
+Task task = (Task) new Fn.MapToSObject(Task.SObjectType) // Record will be mapped into a Task
 	.mapField(Task.WhatId, Opportunity.Id) // Task will have WhatId set to Opportunity Id
 	.call(opp);
 ```
@@ -37,7 +37,7 @@ Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped i
 Defines `target field ← source field` mappings for the function. The values of target fields are set to values of source fields when source record is mapped to target.
 
 ```
-MapToSObject mapFields(Map<Schema.SObjectField, Schema.SObjectField> fieldMappings)
+Fn.MapToSObject mapFields(Map<Schema.SObjectField, Schema.SObjectField> fieldMappings)
 ```
 
 ## setField
@@ -45,14 +45,14 @@ MapToSObject mapFields(Map<Schema.SObjectField, Schema.SObjectField> fieldMappin
 Defines field values for the target record.
 
 ```
-MapToSObject setField(String fieldName, Object value)
-MapToSObject setField(Schema.SObjectField field, Object value)
+Fn.MapToSObject setField(String fieldName, Object value)
+Fn.MapToSObject setField(Schema.SObjectField field, Object value)
 ```
 
 **Example**
 ```
 //Opportunity opp = ...
-Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped into a Task
+Task task = (Task) new Fn.MapToSObject(Task.SObjectType) // Record will be mapped into a Task
 	.setField(Task.Subject, 'Follow up') // Task will have Subject set to 'Follow up'
 	.mapField(Task.WhatId, Opportunity.Id) // Task will have WhatId set to Opportunity Id
 	.call(opp);
@@ -63,14 +63,14 @@ Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped i
 Defines field values on the target record either through a map, or through a `prototype` record.
 
 ```
-MapToSObject setFields(Map<Schema.SObjectField, Object> fieldValues)
-MapToSObject setFields(SObject prototype)
+Fn.MapToSObject setFields(Map<Schema.SObjectField, Object> fieldValues)
+Fn.MapToSObject setFields(SObject prototype)
 ```
 
 **Example**
 ```
 //Opportunity opp = ...
-Task task = (Task) new MapToSObject(Task.SObjectType) // Record will be mapped into a Task
+Task task = (Task) new Fn.MapToSObject(Task.SObjectType) // Record will be mapped into a Task
 	.setFields(
 		new Task(
 			Subject = 'Follow up', 
