@@ -1264,4 +1264,32 @@ private class SObjectCollectionTest {
 			System.Assert.areEqual('Cannot sort by values of this type', e.getMessage());
 		}
 	}
+
+	@IsTest
+	private static void distinctByKeepsFirstRecordPerValue() {
+		List<Account> accounts = new List<Account>{
+			new Account(Name = 'Foo', Description = '1'),
+			new Account(Name = 'Bar', Description = '2'),
+			new Account(Name = 'Foo', Description = '3'),
+			new Account(Description = '4'),
+			new Account(Name = 'foo', Description = '5'),
+			new Account(Description = '6')
+		};
+		SObjectCollection distinct = SObjectCollection.of(accounts).distinctBy(Account.Name);
+		System.Assert.areEqual(new List<String>{ '1', '2', '4', '5' }, distinct.pluckStrings(Account.Description));
+		System.Assert.areEqual(6, accounts.size(), 'The original list should be unchanged');
+	}
+
+	@IsTest
+	private static void distinctByRelationPathAndNumbers() {
+		List<Opportunity> opps = new List<Opportunity>{
+			new Opportunity(Name = '1', Amount = 10, Account = new Account(Name = 'Acme')),
+			new Opportunity(Name = '2', Amount = 10, Account = new Account(Name = 'Globex')),
+			new Opportunity(Name = '3', Amount = 20, Account = new Account(Name = 'Acme'))
+		};
+		SObjectCollection c = SObjectCollection.of(opps);
+		System.Assert.areEqual(new List<String>{ '1', '2' }, c.distinctBy('Account.Name').pluckStrings(Opportunity.Name));
+		System.Assert.areEqual(new List<String>{ '1', '3' }, c.distinctBy(Opportunity.Amount).pluckStrings(Opportunity.Name));
+		System.Assert.isTrue(SObjectCollection.of(new List<Account>()).distinctBy(Account.Name).isEmpty());
+	}
 }

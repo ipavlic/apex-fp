@@ -393,6 +393,28 @@ Map<String, SObject> accountsByExternalId = SObjectCollection.of(accounts).index
 Account match = (Account) accountsByExternalId.get(row.externalId);
 ```
 
+## distinctBy
+
+Returns a new collection with the first record for each distinct value of a field, or of a relation path such as `Account.Name`. Records keep their original order. Records with a null value count as one value. Text is compared case-sensitively, as in `groupBy` and `indexBy`.
+
+To get the distinct values themselves, put the plucked values in a set: `new Set<String>(collection.pluckStrings(Account.Name))`.
+
+**Signature**
+
+```
+SObjectCollection distinctBy(Schema.SObjectField field)
+SObjectCollection distinctBy(String relation)
+```
+
+**Example**
+
+```
+// one opportunity per account, the first one in the list
+List<Opportunity> onePerAccount = SObjectCollection.of(opportunities)
+	.distinctBy(Opportunity.AccountId)
+	.asList();
+```
+
 ## sortBy
 
 Returns a new collection with the records sorted by a field, or by a relation path such as `Account.Name`. The original collection is not changed.

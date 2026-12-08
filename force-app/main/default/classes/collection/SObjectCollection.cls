@@ -595,6 +595,39 @@ public with sharing class SObjectCollection {
 		return indexed;
 	}
 
+	/**
+	 * Returns the first record for each distinct value of `field`, in their original order.
+	 * Records with a null value count as one value. Text is compared case-sensitively, as in groupBy and indexBy.
+	 */
+	public SObjectCollection distinctBy(Schema.SObjectField field) {
+		Set<Object> seen = new Set<Object>();
+		List<SObject> distinct = new List<SObject>();
+		for (Integer i = 0, size = this.records.size(); i < size; i++) {
+			SObject record = this.records[i];
+			if (seen.add(record.get(field))) {
+				distinct.add(record);
+			}
+		}
+		return new SObjectCollection(distinct);
+	}
+
+	/**
+	 * Returns the first record for each distinct value at `relation`, which can be a field or a relation path
+	 * such as `Account.Name`, in their original order.
+	 */
+	public SObjectCollection distinctBy(String relation) {
+		SObjectFieldReader.FieldPath path = SObjectFieldReader.path(relation);
+		Set<Object> seen = new Set<Object>();
+		List<SObject> distinct = new List<SObject>();
+		for (Integer i = 0, size = this.records.size(); i < size; i++) {
+			SObject record = this.records[i];
+			if (seen.add(path.read(record))) {
+				distinct.add(record);
+			}
+		}
+		return new SObjectCollection(distinct);
+	}
+
 	public enum SortOrder { ASCENDING, DESCENDING }
 
 	public enum NullsOrder { FIRST, LAST }
