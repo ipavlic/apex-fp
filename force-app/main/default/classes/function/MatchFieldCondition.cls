@@ -92,7 +92,12 @@ public with sharing class MatchFieldCondition {
 				this.longSet = (Set<Long>) candidates;
 			} else if (candidates instanceof Set<String>) {
 				kind = SET_STRING;
-				this.stringSet = (Set<String>) candidates;
+				// text matches case-insensitively, like equals: the set is lowercased once here,
+				// and each field value is lowercased in contains()
+				this.stringSet = new Set<String>();
+				for (String candidate : (Set<String>) candidates) {
+					this.stringSet.add(candidate == null ? null : candidate.toLowerCase());
+				}
 			}
 		}
 		this.setKind = kind;
@@ -238,7 +243,7 @@ public with sharing class MatchFieldCondition {
 				return this.longSet.contains((Long) fieldValue);
 			}
 			when 8 {
-				return this.stringSet.contains((String) fieldValue);
+				return this.stringSet.contains(fieldValue == null ? null : ((String) fieldValue).toLowerCase());
 			}
 		}
 		throw new IllegalArgumentException('Provided set type is not supported');

@@ -418,4 +418,27 @@ private class MatchFieldsTest {
 		System.Assert.isTrue(new MatchFields().field(Opportunity.Id).equals(oppId).call(new Opportunity(Id = oppId)));
 		System.Assert.isTrue(new MatchFields().field(BusinessHours.MondayStartTime).greaterThan(Time.newInstance(8, 0, 0, 0)).call(new BusinessHours(MondayStartTime = nine)));
 	}
+
+	@IsTest
+	static void textMatchingIsCaseInsensitive() {
+		Account company = new Account(Name = 'Acme Corp');
+		System.Assert.isTrue(new MatchFields().field(Account.Name).equals('ACME corp').call(company));
+		System.Assert.isFalse(new MatchFields().field(Account.Name).notEquals('acme CORP').call(company));
+		System.Assert.isTrue(new MatchFields().field(Account.Name).isIn(new Set<String>{ 'acme corp', 'Globex' }).call(company));
+		System.Assert.isTrue(new MatchFields().field(Account.Name).isIn(new List<String>{ 'ACME CORP' }).call(company));
+		System.Assert.isFalse(new MatchFields().field(Account.Name).notIn(new Set<String>{ 'aCmE cOrP' }).call(company));
+		System.Assert.isTrue(new MatchFields().field(Account.Name).notIn(new Set<String>{ 'Acme' }).call(company));
+		System.Assert.isTrue(Fn.Match.recordFields(new Account(Name = 'acme corp')).call(company));
+	}
+
+	@IsTest
+	static void textIsInHandlesNullsAndIds() {
+		System.Assert.isTrue(new MatchFields().field(Account.Name).isIn(new Set<String>{ null, 'x' }).call(new Account()));
+		System.Assert.isFalse(new MatchFields().field(Account.Name).isIn(new Set<String>{ 'x' }).call(new Account()));
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Account company = new Account(Id = accountId);
+		String upper = String.valueOf(accountId).toUpperCase();
+		System.Assert.isTrue(new MatchFields().field(Account.Id).isIn(new Set<String>{ upper }).call(company));
+		System.Assert.isTrue(new MatchFields().field(Account.Id).isIn(new Set<Id>{ accountId }).call(company));
+	}
 }
