@@ -40,7 +40,7 @@ List<Task> prospectingTasks = SObjectCollection.of(Trigger.new)
 
 ```apex title="Find average opportunity value"
 OptionalDecimal averageOpportunityValue = SObjectCollection.of(opportunities)
-	.mapToDecimal(Opportunity.Amount).average();
+	.mapToDecimal(Opportunity.Amount).average(2);
 ```
 
 ```apex title="Pluck opportunity values"

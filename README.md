@@ -32,7 +32,7 @@ List<Opportunity> largeOpportunities = SObjectCollection.of(opportunities)
 
 ```apex
 List<Task> prospectingOpportunityTasks = SObjectCollection.of(Trigger.new)
-	.filter(Fn.Match.recordFields(new Opportunity(Stage = 'Prospecting')))
+	.filter(Fn.Match.recordFields(new Opportunity(StageName = 'Prospecting')))
 	.mapAll(Fn.MapTo(Task.SObjectType)
 		.setField(Task.Subject, 'Follow up')
 		.mapField(Task.WhatId, Opportunity.Id))
@@ -41,7 +41,7 @@ List<Task> prospectingOpportunityTasks = SObjectCollection.of(Trigger.new)
 
 ```apex
 List<Task> largeProspectingOpportunityFollowUpTasks = SObjectCollection.of(Trigger.new)
-	.filter(Fn.Match.recordFields(new Opportunity(Stage = 'Prospecting')))
+	.filter(Fn.Match.recordFields(new Opportunity(StageName = 'Prospecting')))
 	.mapSome(
 		Fn.Match.field(Opportunity.Amount).greaterThan(100000),
 		Fn.MapTo(Task.SObjectType)
@@ -67,6 +67,46 @@ List<Opportunity> largeOpportunities = SObjectCollection.of(opportunities)
 Map<Id, List<Account>> accountsByParentId = SObjectCollection.of(accounts).groupByIds(Account.ParentId);
 ```
 
+### Index
+
+```apex
+Map<String, SObject> accountsByExternalId = SObjectCollection.of(accounts).indexByStrings(Account.External_Id__c);
+```
+
+### Partition
+
+```apex
+SObjectCollection.Partition byStatus = SObjectCollection.of(opportunities).partition(Fn.Match.field(Opportunity.IsClosed).equals(true));
+List<Opportunity> closed = byStatus.matching.asList();
+List<Opportunity> open = byStatus.rest.asList();
+```
+
+### Check
+
+```apex
+Boolean hasLargeDeal = SObjectCollection.of(opportunities).any(Fn.Match.field(Opportunity.Amount).greaterThan(1000000));
+Integer closedWon = SObjectCollection.of(opportunities).count(Fn.Match.field(Opportunity.StageName).equals('Closed Won'));
+```
+
+### Combine conditions
+
+```apex
+List<Account> customersAndPartners = SObjectCollection.of(accounts)
+	.filter(Fn.Match.anyOf(
+		Fn.Match.field(Account.Type).equals('Customer'),
+		Fn.Match.field(Account.Type).equals('Partner')
+	))
+	.asList();
+```
+
+### Detect changes in triggers
+
+```apex
+List<Account> renamedAccounts = SObjectCollection.of(Trigger.new)
+	.filter(Fn.Match.changed(Account.Name, Trigger.oldMap))
+	.asList();
+```
+
 ### Pick
 
 ```apex
@@ -84,7 +124,7 @@ List<Decimal> amounts = SObjectCollection.of(opportunities).pluckDecimals(Opport
 ### Average
 
 ```apex
-OptionalDecimal average = SObjectCollection.of(opportunities).mapToDecimal(Opportunity.Amount).average();
+OptionalDecimal average = SObjectCollection.of(opportunities).mapToDecimal(Opportunity.Amount).average(2);
 ```
 
 ### Sum
