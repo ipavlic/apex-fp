@@ -446,6 +446,24 @@ private class FnTest {
 	}
 
 	@IsTest
+	static void idIsInMatchesShortIds() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Account company = new Account(Id = accountId, ParentId = accountId);
+		String shortId = String.valueOf(accountId).left(15);
+		System.Assert.isTrue(Fn.Match.field(Account.Id).isIn(new Set<String>{ shortId }).call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Id).isIn(new List<String>{ 'Prospecting', shortId }).call(company));
+		System.Assert.isTrue(Fn.Match.field(Account.Id).caseSensitive().isIn(new Set<String>{ shortId }).call(company));
+		System.Assert.isFalse(Fn.Match.field(Account.Id).notIn(new Set<String>{ shortId }).call(company));
+		System.Assert.isTrue(Fn.Match.field('Parent.Id').isIn(new Set<String>{ shortId }).call(new Account(Parent = company)));
+		// a 15-character Id matches its own Id only, and a missing value matches nothing
+		Id otherId = TestUtility.getFakeId(Account.SObjectType);
+		System.Assert.isFalse(Fn.Match.field(Account.Id).isIn(new Set<String>{ String.valueOf(otherId).left(15) }).call(company));
+		System.Assert.isFalse(Fn.Match.field(Account.Id).isIn(new Set<String>{ shortId }).call(new Account()));
+		// text that is not an Id is left alone
+		System.Assert.isTrue(Fn.Match.field(Account.Name).isIn(new Set<String>{ 'not an id 12345', 'Acme' }).call(new Account(Name = 'acme')));
+	}
+
+	@IsTest
 	static void caseSensitiveComparesTextExactly() {
 		Account company = new Account(Name = 'Acme', Description = 'Big');
 		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().equals('acme').call(company));
@@ -900,12 +918,17 @@ private class FnTest {
 	}
 
 	@IsTest
-	private static void nullRelatedRecordThrowsAnException() {
-		Account a = null;
-		Opportunity opp = new Opportunity();
-		opp.Account = a;
+	private static void missingParentReadsAsNull() {
+		System.Assert.isNull(Fn.path('Account.Name').read(new Opportunity()));
+		System.Assert.isNull(Fn.path('Account.Owner.Name').read(new Opportunity(Account = new Account())));
+		System.Assert.isTrue(Fn.Match.field('Account.Name').equals(null).call(new Opportunity()));
+		System.Assert.isFalse(Fn.Match.field('Account.Name').equals('Acme').call(new Opportunity()));
+	}
+
+	@IsTest
+	private static void invalidRelationThrowsEvenWithAParent() {
 		try {
-			Fn.path('Account.Name').read(opp);
+			Fn.path('Acount.Name').read(new Opportunity(Account = new Account()));
 			System.Assert.fail();
 		} catch (IllegalArgumentException e) {
 			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve'));

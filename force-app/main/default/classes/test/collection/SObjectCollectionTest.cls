@@ -1292,4 +1292,18 @@ private class SObjectCollectionTest {
 		System.Assert.areEqual(new List<String>{ '1', '3' }, c.distinctBy(Opportunity.Amount).pluckStrings(Opportunity.Name));
 		System.Assert.isTrue(SObjectCollection.of(new List<Account>()).distinctBy(Account.Name).isEmpty());
 	}
+
+	@IsTest
+	static void relationPathsThroughMissingParentsReadAsNull() {
+		List<Opportunity> opps = new List<Opportunity>{
+			new Opportunity(Name = 'with', Account = new Account(Name = 'Acme')),
+			new Opportunity(Name = 'without')
+		};
+		SObjectCollection c = SObjectCollection.of(opps);
+		System.Assert.areEqual(new List<String>{ 'Acme', null }, c.pluckStrings('Account.Name'));
+		System.Assert.areEqual(1, c.groupByStrings('Account.Name').get(null).size());
+		System.Assert.areEqual(new List<String>{ 'without', 'with' }, c.sortBy('Account.Name').pluckStrings(Opportunity.Name));
+		System.Assert.areEqual(2, c.distinctBy('Account.Name').size());
+		System.Assert.areEqual(1, c.filter(Fn.Match.field('Account.Name').equals(null)).size());
+	}
 }

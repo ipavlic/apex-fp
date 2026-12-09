@@ -81,7 +81,8 @@ public with sharing class Fn {
 					throw cannotResolve(relationPart, currentRecord);
 				}
 				if (nextRecord == null) {
-					throw cannotResolve(relationPart, currentRecord);
+					// a missing parent record has no field values to read: the path reads as null
+					return null;
 				}
 				currentRecord = nextRecord;
 			}
@@ -190,6 +191,28 @@ public with sharing class Fn {
 			return new Set<Long>((List<Long>) value);
 		}
 		return value;
+	}
+
+	// Converts the 15-character Ids among candidates to their 18-character form, once per condition.
+	// Returns null when there are none, so conditions without them pay nothing per record.
+	private static Set<String> longIdsOf(Set<String> candidates) {
+		Set<String> longIds;
+		for (String candidate : candidates) {
+			if (candidate == null || candidate.length() != 15) {
+				continue;
+			}
+			Id converted;
+			try {
+				converted = Id.valueOf(candidate);
+			} catch (StringException e) {
+				continue;
+			}
+			if (longIds == null) {
+				longIds = new Set<String>();
+			}
+			longIds.add((String) converted);
+		}
+		return longIds;
 	}
 
 	// ---- Helpers used by MatchSObject ----
@@ -582,6 +605,8 @@ public with sharing class Fn {
 		private Set<Integer> integerSet;
 		private Set<Long> longSet;
 		private Set<String> stringSet;
+		// 18-character forms of the 15-character Ids in a string set; null when there are none
+		private Set<String> longIdSet;
 
 		public MatchFieldCondition(String fieldPath, BinaryOperation relation, Object value) {
 			this(fieldPath, relation, value, false);
@@ -635,6 +660,7 @@ public with sharing class Fn {
 					this.longSet = (Set<Long>) candidates;
 				} else if (candidates instanceof Set<String>) {
 					kind = Fn.SET_STRING;
+					this.longIdSet = Fn.longIdsOf((Set<String>) candidates);
 					if (this.caseSensitive) {
 						this.stringSet = (Set<String>) candidates;
 					} else {
@@ -767,10 +793,15 @@ public with sharing class Fn {
 					return this.longSet.contains((Long) fieldValue);
 				}
 				when 8 {
-					if (this.caseSensitive || fieldValue == null) {
-						return this.stringSet.contains((String) fieldValue);
+					if (fieldValue == null) {
+						return this.stringSet.contains(null);
 					}
-					return this.stringSet.contains(((String) fieldValue).toLowerCase());
+					String text = (String) fieldValue;
+					if (this.stringSet.contains(this.caseSensitive ? text : text.toLowerCase())) {
+						return true;
+					}
+					// an Id field value is always 18 characters, so it also matches the 15-character form of its Id
+					return this.longIdSet != null && text.length() == 18 && this.longIdSet.contains(text);
 				}
 			}
 			throw new IllegalArgumentException('Provided set type is not supported');

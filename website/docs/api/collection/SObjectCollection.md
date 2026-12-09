@@ -260,7 +260,7 @@ List<String> accountRelationNames = SObjectCollection.of(opportunities).pluckStr
 
 ## groupBy
 
-Every `groupBy` method accepts either a field token or a relation path such as `'Account.OwnerId'`. A path throws an `IllegalArgumentException` when a related record along it is missing.
+Every `groupBy` method accepts either a field token or a relation path such as `'Account.OwnerId'`. When a related record along the path is missing, the value is null, so the record goes under the `null` key.
 
 :::caution
 Apex allows assignment of `SObject` lists and sets to its “subclass”, and the other way around. An `SObject` list is an instance of any `SObject` “subclass” list!

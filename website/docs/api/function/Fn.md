@@ -128,7 +128,7 @@ Fn.MapToObject MapTo(Type type)
 
 ## path
 
-Returns a reader for a field or relation path, such as `Name` or `Account.Owner.Name`. The path is parsed once and cached, so reading it for many records costs no string parsing. `read` throws an `IllegalArgumentException` when the record is null, the path is blank, or the path cannot be resolved on the record.
+Returns a reader for a field or relation path, such as `Name` or `Account.Owner.Name`. The path is parsed once and cached, so reading it for many records costs no string parsing. When a related record along the path is missing, `read` returns null, as SOQL does. `read` throws an `IllegalArgumentException` when the record is null, the path is blank, or a field or relationship in the path does not exist.
 
 **Signature**
 
