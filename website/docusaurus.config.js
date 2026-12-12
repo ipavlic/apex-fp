@@ -38,7 +38,21 @@ const config = {
       ({
         docs: {
           sidebarPath: require.resolve('./sidebars.js'),
-          routeBasePath: '/'
+          routeBasePath: '/',
+          // The latest release is the default at /. Unreleased changes on main are served under /next/.
+          // When a new major version is released, snapshot its docs with
+          // `npm run docusaurus docs:version <version>` (see README.md) and point lastVersion at it.
+          lastVersion: '13.0.0',
+          versions: {
+            current: {
+              label: 'Next (unreleased)',
+              path: 'next',
+              banner: 'unreleased',
+            },
+            '13.0.0': {
+              label: '13.0.0 (Anne Carson)',
+            },
+          },
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -64,6 +78,10 @@ const config = {
           //   label: 'Docs',
           // },
           // {to: '/blog', label: 'Blog', position: 'left'},
+          {
+            type: 'docsVersionDropdown',
+            position: 'right',
+          },
           {
             href: 'https://github.com/ipavlic/apex-fp',
             className: 'header-github-link',
