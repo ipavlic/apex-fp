@@ -64,6 +64,15 @@ public with sharing class Fn {
 			}
 		}
 
+		/**
+		 * Returns the field name when the path is a single field such as `Name`, and null for a relation path
+		 * such as `Account.Name` or a blank path. Record loops use it to read the field with `get` directly,
+		 * and fall back to `read` to report errors.
+		 */
+		public String fieldName() {
+			return (this.isBlank || this.lastIndex > 0) ? null : this.lastPart;
+		}
+
 		public Object read(SObject record) {
 			if (record == null) {
 				throw new IllegalArgumentException('Provided record is null');
@@ -251,7 +260,8 @@ public with sharing class Fn {
 	}
 
 	public enum BinaryOperation {
-		LESS_THAN, GREATER_THAN, EQUALS, NOT_EQUALS, LESS_THAN_OR_EQUALS, GREATER_THAN_OR_EQUALS, IS_IN, NOT_IN
+		LESS_THAN, GREATER_THAN, EQUALS, NOT_EQUALS, LESS_THAN_OR_EQUALS, GREATER_THAN_OR_EQUALS, IS_IN, NOT_IN,
+		CONTAINS, STARTS_WITH, ENDS_WITH
 	}
 
 	public with sharing class MatchSObject {
@@ -327,6 +337,45 @@ public with sharing class Fn {
 		 */
 		public SObjectPredicate changed(Set<Schema.SObjectField> fields, Map<Id, SObject> oldRecords) {
 			return new Changed(new List<Schema.SObjectField>(fields), oldRecords);
+		}
+
+		/**
+		 * True when `field` changed, as in changed(), and its new value equals `value`.
+		 * Values are compared as in equals(): text ignores case, and a 15-character Id matches its 18-character form.
+		 * Records without a counterpart (for example on insert) match when their value equals `value`.
+		 */
+		public SObjectPredicate changedTo(Schema.SObjectField field, Object value, Map<Id, SObject> oldRecords) {
+			return new AllOf(new List<SObjectPredicate>{
+				new Changed(new List<Schema.SObjectField>{field}, oldRecords),
+				new MatchFields().withCondition(new MatchFieldCondition(field.getDescribe().getName(), field, BinaryOperation.EQUALS, value, false))
+			});
+		}
+
+		/**
+		 * True when `field` changed, as in changed(), and its old value equals `value`.
+		 * Values are compared as in equals(). Records without a counterpart never match, as they had no old value.
+		 */
+		public SObjectPredicate changedFrom(Schema.SObjectField field, Object value, Map<Id, SObject> oldRecords) {
+			return new AllOf(new List<SObjectPredicate>{
+				new Changed(new List<Schema.SObjectField>{field}, oldRecords),
+				new OldRecordMatches(new MatchFieldCondition(field.getDescribe().getName(), field, BinaryOperation.EQUALS, value, false), oldRecords)
+			});
+		}
+	}
+
+	// true when the record's counterpart in oldRecords satisfies the condition
+	private with sharing class OldRecordMatches implements SObjectPredicate {
+		private final MatchFieldCondition condition;
+		private final Map<Id, SObject> oldRecords;
+
+		public OldRecordMatches(MatchFieldCondition condition, Map<Id, SObject> oldRecords) {
+			this.condition = condition;
+			this.oldRecords = oldRecords;
+		}
+
+		public Boolean call(SObject record) {
+			SObject oldRecord = this.oldRecords == null ? null : this.oldRecords.get(record.Id);
+			return oldRecord != null && this.condition.isSatisfied(oldRecord);
 		}
 	}
 
@@ -489,11 +538,14 @@ public with sharing class Fn {
 	public with sharing class IncompleteMatchFields {
 		private final MatchFields baseMatch;
 		private final String fieldPath;
+		// kept when the field was given as a token, so conditions can read it with the cheaper get(token)
+		private Schema.SObjectField field;
 		private Boolean isCaseSensitive = false;
 
 		public IncompleteMatchFields(MatchFields baseMatch, Schema.SObjectField field) {
 			this.baseMatch = baseMatch;
 			this.fieldPath = field.getDescribe().getName();
+			this.field = field;
 		}
 
 		public IncompleteMatchFields(MatchFields baseMatch, String fieldPath) {
@@ -507,13 +559,14 @@ public with sharing class Fn {
 		 */
 		public IncompleteMatchFields caseSensitive() {
 			IncompleteMatchFields sensitive = new IncompleteMatchFields(this.baseMatch, this.fieldPath);
+			sensitive.field = this.field;
 			sensitive.isCaseSensitive = true;
 			return sensitive;
 		}
 
 		// helper for all other methods
 		private MatchFields filterWith(BinaryOperation relation, Object value) {
-			return this.baseMatch.withCondition(new MatchFieldCondition(this.fieldPath, relation, value, this.isCaseSensitive));
+			return this.baseMatch.withCondition(new MatchFieldCondition(this.fieldPath, this.field, relation, value, this.isCaseSensitive));
 		}
 
 		public MatchFields equals(Object value) {
@@ -579,11 +632,37 @@ public with sharing class Fn {
 		public MatchFields isNotIn(Object value) {
 			return notIn(value);
 		}
+
+		/**
+		 * True when the field's text contains `text`. Ignores case unless caseSensitive() was called.
+		 * A null field value never matches. Throws if `text` is null or the field does not hold text.
+		 */
+		public MatchFields contains(String text) {
+			return filterWith(BinaryOperation.CONTAINS, text);
+		}
+
+		/**
+		 * True when the field's text starts with `text`. Ignores case unless caseSensitive() was called.
+		 */
+		public MatchFields startsWith(String text) {
+			return filterWith(BinaryOperation.STARTS_WITH, text);
+		}
+
+		/**
+		 * True when the field's text ends with `text`. Ignores case unless caseSensitive() was called.
+		 */
+		public MatchFields endsWith(String text) {
+			return filterWith(BinaryOperation.ENDS_WITH, text);
+		}
 	}
 
 	public with sharing class MatchFieldCondition {
 
 		private final FieldPath path;
+		// a single field is read with get() directly, by token when one was given, else by name;
+		// both are null for a relation path, which is read through `path`
+		private final Schema.SObjectField field;
+		private final String fieldName;
 		private final BinaryOperation relation;
 		private final Object value;
 		// text is compared case-insensitively unless this is set
@@ -593,6 +672,8 @@ public with sharing class Fn {
 		// also matches decides the comparison, in the order of the kinds above
 		private final List<Integer> valueKinds;
 		private final Integer valueKindCount;
+		// the kind that decided the last comparison, tried first on the next record; see compareToValue
+		private Integer decidedKind;
 
 		// typed view of the IS_IN / NOT_IN set; only the one matching setKind is assigned
 		private final Integer setKind;
@@ -613,10 +694,22 @@ public with sharing class Fn {
 		}
 
 		public MatchFieldCondition(String fieldPath, BinaryOperation relation, Object value, Boolean caseSensitive) {
+			this(fieldPath, null, relation, value, caseSensitive);
+		}
+
+		private MatchFieldCondition(String fieldPath, Schema.SObjectField field, BinaryOperation relation, Object value, Boolean caseSensitive) {
 			this.path = Fn.path(fieldPath);
+			this.fieldName = this.path.fieldName();
+			this.field = this.fieldName == null ? null : field;
 			this.relation = relation;
 			this.value = value;
 			this.caseSensitive = caseSensitive == true;
+
+			if (relation == BinaryOperation.CONTAINS || relation == BinaryOperation.STARTS_WITH || relation == BinaryOperation.ENDS_WITH) {
+				if (!(value instanceof String)) {
+					throw new IllegalArgumentException('Text to match must be a non-null String');
+				}
+			}
 
 			this.valueKinds = new List<Integer>();
 			if (value != null && relation != BinaryOperation.IS_IN && relation != BinaryOperation.NOT_IN) {
@@ -677,19 +770,31 @@ public with sharing class Fn {
 		}
 
 		public Boolean isSatisfied(SObject record) {
-			Object fieldValue = this.path.read(record);
+			Object fieldValue;
+			if (this.fieldName != null && record != null) {
+				// one try instead of FieldPath.read's checks and try; read() reports a field that cannot be
+				// resolved, and reads by name a token that belongs to another SObject type
+				try {
+					fieldValue = this.field != null ? record.get(this.field) : record.get(this.fieldName);
+				} catch (SObjectException e) {
+					fieldValue = this.path.read(record);
+				}
+			} else {
+				fieldValue = this.path.read(record);
+			}
+			// the most common relations come first
 			switch on this.relation {
-				when IS_IN {
-					return contains(fieldValue);
-				}
-				when NOT_IN {
-					return !contains(fieldValue);
-				}
 				when EQUALS {
 					return this.value == null ? fieldValue == null : compareToValue(fieldValue) == 0;
 				}
 				when NOT_EQUALS {
 					return this.value == null ? fieldValue != null : compareToValue(fieldValue) != 0;
+				}
+				when IS_IN {
+					return contains(fieldValue);
+				}
+				when NOT_IN {
+					return !contains(fieldValue);
 				}
 				when LESS_THAN {
 					return this.value != null && fieldValue != null && compareToValue(fieldValue) < 0;
@@ -703,65 +808,101 @@ public with sharing class Fn {
 				when GREATER_THAN_OR_EQUALS {
 					return this.value != null && fieldValue != null && compareToValue(fieldValue) >= 0;
 				}
+				when CONTAINS {
+					return fieldValue != null && (this.caseSensitive
+						? textOf(fieldValue).contains((String) this.value)
+						: textOf(fieldValue).containsIgnoreCase((String) this.value));
+				}
+				when STARTS_WITH {
+					return fieldValue != null && (this.caseSensitive
+						? textOf(fieldValue).startsWith((String) this.value)
+						: textOf(fieldValue).startsWithIgnoreCase((String) this.value));
+				}
+				when ENDS_WITH {
+					return fieldValue != null && (this.caseSensitive
+						? textOf(fieldValue).endsWith((String) this.value)
+						: textOf(fieldValue).endsWithIgnoreCase((String) this.value));
+				}
 				when else {
 					throw new IllegalArgumentException('Relation not recognized: ' + this.relation);
 				}
 			}
 		}
 
+		private String textOf(Object fieldValue) {
+			if (fieldValue instanceof String) {
+				return (String) fieldValue;
+			}
+			throw new IllegalArgumentException('Text matching is only supported for text fields');
+		}
+
 		// Inequalities are never satisfied by a null field value, matching SOQL.
 		// Same result as Fn.compare(fieldValue, value) for a non-null value,
 		// but only tests the kinds the value is known to match.
+		// The values of one field share a type, so the kind that decided one record usually decides the next,
+		// and is tried first. It is remembered only when no kind before it could decide differently: text that
+		// looks like an Id compares as an Id, so String is not remembered when Id comes before it. Long before
+		// Decimal and Date before Datetime give the same result, so those are safe to skip.
 		private Integer compareToValue(Object fieldValue) {
 			if (fieldValue == null) {
 				return -1;
 			}
-			for (Integer i = 0; i < this.valueKindCount; i++) {
-				switch on this.valueKinds[i] {
+			// i is -1 while the remembered kind is tried, then walks the value's kinds in order
+			Integer i = this.decidedKind == null ? 0 : -1;
+			while (i < this.valueKindCount) {
+				Integer kind = i < 0 ? this.decidedKind : this.valueKinds[i];
+				Integer result;
+				switch on kind {
 					when 0 {
 						if (fieldValue instanceof Boolean) {
-							return Fn.compareBooleans((Boolean) fieldValue, (Boolean) this.value);
+							result = Fn.compareBooleans((Boolean) fieldValue, (Boolean) this.value);
 						}
 					}
 					when 1 {
 						if (fieldValue instanceof Date) {
-							return Fn.compareDates((Date) fieldValue, (Date) this.value);
+							result = Fn.compareDates((Date) fieldValue, (Date) this.value);
 						}
 					}
 					when 2 {
 						if (fieldValue instanceof Datetime) {
-							return Fn.compareDatetimes((Datetime) fieldValue, (Datetime) this.value);
+							result = Fn.compareDatetimes((Datetime) fieldValue, (Datetime) this.value);
 						}
 					}
 					when 3 {
 						if (fieldValue instanceof Id) {
-							return Fn.compareIds((Id) fieldValue, (Id) this.value);
+							result = Fn.compareIds((Id) fieldValue, (Id) this.value);
 						}
 					}
 					when 4 {
 						if (fieldValue instanceof Long) {
-							return Fn.compareLongs((Long) fieldValue, (Long) this.value);
+							result = Fn.compareLongs((Long) fieldValue, (Long) this.value);
 						}
 					}
 					when 5 {
 						if (fieldValue instanceof Decimal) {
-							return Fn.compareDecimals((Decimal) fieldValue, (Decimal) this.value);
+							result = Fn.compareDecimals((Decimal) fieldValue, (Decimal) this.value);
 						}
 					}
 					when 6 {
 						if (fieldValue instanceof String) {
-							if (this.caseSensitive) {
-								return ((String) fieldValue).compareTo((String) this.value);
-							}
-							return Fn.compareStrings((String) fieldValue, (String) this.value);
+							result = this.caseSensitive
+								? ((String) fieldValue).compareTo((String) this.value)
+								: Fn.compareStrings((String) fieldValue, (String) this.value);
 						}
 					}
 					when 7 {
 						if (fieldValue instanceof Time) {
-							return Fn.compareTimes((Time) fieldValue, (Time) this.value);
+							result = Fn.compareTimes((Time) fieldValue, (Time) this.value);
 						}
 					}
 				}
+				if (result != null) {
+					if (i == 0 || (i > 0 && kind != Fn.KIND_STRING)) {
+						this.decidedKind = kind;
+					}
+					return result;
+				}
+				i++;
 			}
 			throw new IllegalArgumentException('Comparison for provided types is not supported');
 		}

@@ -34,4 +34,19 @@ private class ObjectCollectionTest {
 		System.Assert.isFalse(c.isEmpty());
 		System.Assert.isTrue(ObjectCollection.of(new List<Object>()).isEmpty());
 	}
+
+	private class NameOf implements SObjectToObjectFunction {
+		public Object call(SObject record) {
+			return record.get('Name');
+		}
+	}
+
+	@IsTest
+	private static void ofRecordsAppliesAFunction() {
+		List<Account> accounts = new List<Account>{ new Account(Name = 'Foo'), new Account(Name = 'Bar') };
+		ObjectCollection c = ObjectCollection.of(accounts, new NameOf());
+		System.Assert.areEqual(new List<String>{ 'Foo', 'Bar' }, (List<String>) c.asList(List<String>.class));
+		accounts.add(new Account(Name = 'Baz'));
+		System.Assert.areEqual(2, c.size());
+	}
 }

@@ -94,6 +94,28 @@ List<Account> renamed = SObjectCollection.of(Trigger.new)
 	.asList();
 ```
 
+### Match.changedTo(), Match.changedFrom()
+
+Builds a predicate that is true when a field changed, as in `changed()`, and its new value (`changedTo`) or its old value (`changedFrom`) equals `value`. Values are compared as in [`equals`](IncompleteMatchFields#equals-alias-eq): text ignores case, and a 15-character Id matches its 18-character form. Records without a counterpart in `oldRecords`, such as on insert, match `changedTo` when their value equals `value`, and never match `changedFrom`, as they had no old value. Combine both with `allOf` to match a change from one value to another.
+
+**Signature**
+```apex
+SObjectPredicate changedTo(Schema.SObjectField field, Object value, Map<Id, SObject> oldRecords)
+SObjectPredicate changedFrom(Schema.SObjectField field, Object value, Map<Id, SObject> oldRecords)
+```
+
+**Example**
+```apex
+List<Opportunity> justWon = SObjectCollection.of(Trigger.new)
+	.filter(Fn.Match.changedTo(Opportunity.StageName, 'Closed Won', Trigger.oldMap))
+	.asList();
+
+SObjectPredicate coldToHot = Fn.Match.allOf(
+	Fn.Match.changedFrom(Account.Rating, 'Cold', Trigger.oldMap),
+	Fn.Match.changedTo(Account.Rating, 'Hot', Trigger.oldMap)
+);
+```
+
 ## Modify
 
 Returns a new [`Fn.ModifySObject`](ModifySObject) function builder for modifying SObject fields.
@@ -135,7 +157,10 @@ Returns a reader for a field or relation path, such as `Name` or `Account.Owner.
 ```
 static Fn.FieldPath path(String relation)
 Object Fn.FieldPath.read(SObject record)
+String Fn.FieldPath.fieldName()
 ```
+
+`fieldName()` returns the field name when the path is a single field such as `Name`, and `null` for a relation path or a blank path. Code that reads many records can use it to call `record.get(fieldName)` directly, and fall back to `read` for relation paths and for error messages.
 
 **Example**
 

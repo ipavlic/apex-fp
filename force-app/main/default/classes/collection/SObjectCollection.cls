@@ -162,6 +162,56 @@ public with sharing class SObjectCollection {
 	}
 
 	/**
+	 * Splits the records into consecutive collections of `size` records each, in order. The last one holds
+	 * the rest and can be smaller. An empty collection gives an empty list.
+	 */
+	public List<SObjectCollection> chunk(Integer size) {
+		if (size == null || size < 1) {
+			throw new IllegalArgumentException('Chunk size must be one or more');
+		}
+		Integer total = this.records.size();
+		List<SObjectCollection> chunks = new List<SObjectCollection>();
+		for (Integer start = 0; start < total; start += size) {
+			Integer chunkSize = Math.min(size, total - start);
+			List<SObject> chunked = new SObject[chunkSize];
+			for (Integer i = 0; i < chunkSize; i++) {
+				chunked[i] = this.records[start + i];
+			}
+			chunks.add(new SObjectCollection(chunked));
+		}
+		return chunks;
+	}
+
+	/**
+	 * Returns the child records of every record under `relationshipName`, such as `Contacts` on Accounts queried
+	 * with a subquery, as one collection: each record's children in order, then the next record's.
+	 * Records without children for the relationship add nothing.
+	 */
+	public SObjectCollection children(String relationshipName) {
+		if (String.isBlank(relationshipName)) {
+			throw new IllegalArgumentException('Relationship name must not be blank');
+		}
+		List<SObject> all = new List<SObject>();
+		SObject current;
+		try {
+			for (SObject record : this.records) {
+				current = record;
+				List<SObject> related = record.getSObjects(relationshipName);
+				if (related != null) {
+					all.addAll(related);
+				}
+			}
+		} catch (SObjectException e) {
+			throw new IllegalArgumentException(String.format('Cannot resolve child relationship "{0}" on {1} object', new String[]{
+				relationshipName, current.getSObjectType().getDescribe().getName()
+			}));
+		} catch (NullPointerException e) {
+			throw new IllegalArgumentException('Provided record is null');
+		}
+		return new SObjectCollection(all);
+	}
+
+	/**
 	 * Splits the collection in a single pass into records that satisfy `predicate` and records that do not.
 	 */
 	public Partition partition(SObjectPredicate predicate) {
@@ -187,6 +237,18 @@ public with sharing class SObjectCollection {
 		}
 	}
 
+	/**
+	 * Single-field String overloads read with `get(field)` inside one try around the whole loop, instead of
+	 * going through `FieldPath.read`, which checks its arguments and sets up a try for every record.
+	 * When that loop fails, reading the failing record again through the path throws the same error
+	 * `read` would have thrown (a null record or a field that cannot be resolved). Other errors, such as
+	 * a value of the wrong type, are rethrown unchanged.
+	 */
+	private static Exception readFailure(Fn.FieldPath path, SObject record, Exception e) {
+		path.read(record);
+		return e;
+	}
+
 	// pluck: one specialized loop per type and access mode (token or path) keeps casts and
 	// path resolution out of the hot path. Results are pre-sized to avoid list growth.
 
@@ -201,10 +263,23 @@ public with sharing class SObjectCollection {
 
 	public List<Boolean> pluckBooleans(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Boolean> results = new Boolean[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (Boolean) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (Boolean) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (Boolean) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -220,10 +295,23 @@ public with sharing class SObjectCollection {
 
 	public List<Date> pluckDates(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Date> results = new Date[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (Date) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (Date) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (Date) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -239,10 +327,23 @@ public with sharing class SObjectCollection {
 
 	public List<Datetime> pluckDatetimes(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Datetime> results = new Datetime[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (Datetime) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (Datetime) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (Datetime) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -258,10 +359,23 @@ public with sharing class SObjectCollection {
 
 	public List<Decimal> pluckDecimals(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Decimal> results = new Decimal[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (Decimal) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (Decimal) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (Decimal) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -286,10 +400,23 @@ public with sharing class SObjectCollection {
 
 	public List<Id> pluckIds(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Id> results = new Id[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (Id) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (Id) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (Id) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -305,10 +432,23 @@ public with sharing class SObjectCollection {
 
 	public List<String> pluckStrings(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<String> results = new String[size];
-		for (Integer i = 0; i < size; i++) {
-			results[i] = (String) path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				results[i] = (String) path.read(this.records[i]);
+			}
+			return results;
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				results[i] = (String) current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return results;
 	}
@@ -318,15 +458,34 @@ public with sharing class SObjectCollection {
 
 	public Map<Boolean, List<SObject>> groupByBooleans(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Boolean, List<SObject>> grouped = new Map<Boolean, List<SObject>>();
-		for (SObject rec : this.records) {
-			Boolean key = (Boolean) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				Boolean key = (Boolean) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				Boolean key = (Boolean) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -347,15 +506,34 @@ public with sharing class SObjectCollection {
 
 	public Map<Date, List<SObject>> groupByDates(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Date, List<SObject>> grouped = new Map<Date, List<SObject>>();
-		for (SObject rec : this.records) {
-			Date key = (Date) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				Date key = (Date) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				Date key = (Date) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -376,15 +554,34 @@ public with sharing class SObjectCollection {
 
 	public Map<Datetime, List<SObject>> groupByDatetimes(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Datetime, List<SObject>> grouped = new Map<Datetime, List<SObject>>();
-		for (SObject rec : this.records) {
-			Datetime key = (Datetime) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				Datetime key = (Datetime) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				Datetime key = (Datetime) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -405,15 +602,34 @@ public with sharing class SObjectCollection {
 
 	public Map<Decimal, List<SObject>> groupByDecimals(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Decimal, List<SObject>> grouped = new Map<Decimal, List<SObject>>();
-		for (SObject rec : this.records) {
-			Decimal key = (Decimal) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				Decimal key = (Decimal) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				Decimal key = (Decimal) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -434,15 +650,34 @@ public with sharing class SObjectCollection {
 
 	public Map<Id, List<SObject>> groupByIds(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Id, List<SObject>> grouped = new Map<Id, List<SObject>>();
-		for (SObject rec : this.records) {
-			Id key = (Id) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				Id key = (Id) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				Id key = (Id) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -463,15 +698,34 @@ public with sharing class SObjectCollection {
 
 	public Map<String, List<SObject>> groupByStrings(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<String, List<SObject>> grouped = new Map<String, List<SObject>>();
-		for (SObject rec : this.records) {
-			String key = (String) path.read(rec);
-			List<SObject> bucket = grouped.get(key);
-			if (bucket == null) {
-				bucket = new List<SObject>();
-				grouped.put(key, bucket);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				String key = (String) path.read(rec);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
 			}
-			bucket.add(rec);
+			return grouped;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				String key = (String) rec.get(field);
+				List<SObject> bucket = grouped.get(key);
+				if (bucket == null) {
+					bucket = new List<SObject>();
+					grouped.put(key, bucket);
+				}
+				bucket.add(rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return grouped;
 	}
@@ -495,9 +749,22 @@ public with sharing class SObjectCollection {
 
 	public Map<Boolean, SObject> indexByBooleans(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Boolean, SObject> indexed = new Map<Boolean, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((Boolean) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((Boolean) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((Boolean) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -512,9 +779,22 @@ public with sharing class SObjectCollection {
 
 	public Map<Date, SObject> indexByDates(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Date, SObject> indexed = new Map<Date, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((Date) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((Date) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((Date) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -529,9 +809,22 @@ public with sharing class SObjectCollection {
 
 	public Map<Datetime, SObject> indexByDatetimes(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Datetime, SObject> indexed = new Map<Datetime, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((Datetime) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((Datetime) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((Datetime) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -546,9 +839,22 @@ public with sharing class SObjectCollection {
 
 	public Map<Decimal, SObject> indexByDecimals(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Decimal, SObject> indexed = new Map<Decimal, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((Decimal) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((Decimal) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((Decimal) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -563,9 +869,22 @@ public with sharing class SObjectCollection {
 
 	public Map<Id, SObject> indexByIds(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<Id, SObject> indexed = new Map<Id, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((Id) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((Id) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((Id) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -580,9 +899,22 @@ public with sharing class SObjectCollection {
 
 	public Map<String, SObject> indexByStrings(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Map<String, SObject> indexed = new Map<String, SObject>();
-		for (SObject rec : this.records) {
-			indexed.put((String) path.read(rec), rec);
+		if (field == null) {
+			for (SObject rec : this.records) {
+				indexed.put((String) path.read(rec), rec);
+			}
+			return indexed;
+		}
+		SObject current;
+		try {
+			for (SObject rec : this.records) {
+				current = rec;
+				indexed.put((String) rec.get(field), rec);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return indexed;
 	}
@@ -617,13 +949,29 @@ public with sharing class SObjectCollection {
 	 */
 	public SObjectCollection distinctBy(String relation) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Set<Object> seen = new Set<Object>();
 		List<SObject> distinct = new List<SObject>();
-		for (Integer i = 0, size = this.records.size(); i < size; i++) {
-			SObject record = this.records[i];
-			if (seen.add(path.read(record))) {
-				distinct.add(record);
+		Integer size = this.records.size();
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				SObject record = this.records[i];
+				if (seen.add(path.read(record))) {
+					distinct.add(record);
+				}
 			}
+			return new SObjectCollection(distinct);
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				if (seen.add(current.get(field))) {
+					distinct.add(current);
+				}
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return new SObjectCollection(distinct);
 	}
@@ -671,10 +1019,23 @@ public with sharing class SObjectCollection {
 
 	public SObjectCollection sortBy(String relation, SortOrder order, NullsOrder nullsPosition) {
 		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
 		Integer size = this.records.size();
 		List<Object> keys = new Object[size];
-		for (Integer i = 0; i < size; i++) {
-			keys[i] = path.read(this.records[i]);
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				keys[i] = path.read(this.records[i]);
+			}
+			return sortByKeys(keys, order, nullsPosition);
+		}
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = this.records[i];
+				keys[i] = current.get(field);
+			}
+		} catch (Exception e) {
+			throw readFailure(path, current, e);
 		}
 		return sortByKeys(keys, order, nullsPosition);
 	}
@@ -873,12 +1234,7 @@ public with sharing class SObjectCollection {
 	}
 
 	public ObjectCollection mapAll(SObjectToObjectFunction fn) {
-		Integer size = this.records.size();
-		List<Object> mapped = new Object[size];
-		for (Integer i = 0; i < size; i++) {
-			mapped[i] = fn.call(this.records[i]);
-		}
-		return ObjectCollection.of(mapped);
+		return ObjectCollection.of(this.records, fn);
 	}
 
 	public SObjectCollection mapSome(SObjectPredicate predicate, SObjectToSObjectFunction fn) {
@@ -891,31 +1247,22 @@ public with sharing class SObjectCollection {
 		return new SObjectCollection(transformed);
 	}
 
+	// the typed collections build their lists straight from the records, so nothing is copied twice
+
 	public DecimalCollection mapToDecimal(Schema.SObjectField field) {
-		return DecimalCollection.of(pluckDecimals(field));
+		return DecimalCollection.of(this.records, field);
 	}
 
 	public DecimalCollection mapToDecimal(String relation) {
-		return DecimalCollection.of(pluckDecimals(relation));
+		return DecimalCollection.of(this.records, relation);
 	}
 
 	public DoubleCollection mapToDouble(Schema.SObjectField field) {
-		Integer size = this.records.size();
-		List<Double> doubles = new Double[size];
-		for (Integer i = 0; i < size; i++) {
-			doubles[i] = (Double) this.records[i].get(field);
-		}
-		return DoubleCollection.of(doubles);
+		return DoubleCollection.of(this.records, field);
 	}
 
 	public DoubleCollection mapToDouble(String relation) {
-		Fn.FieldPath path = Fn.path(relation);
-		Integer size = this.records.size();
-		List<Double> doubles = new Double[size];
-		for (Integer i = 0; i < size; i++) {
-			doubles[i] = (Double) path.read(this.records[i]);
-		}
-		return DoubleCollection.of(doubles);
+		return DoubleCollection.of(this.records, relation);
 	}
 
 	public OptionalSObject find(SObjectPredicate predicate) {

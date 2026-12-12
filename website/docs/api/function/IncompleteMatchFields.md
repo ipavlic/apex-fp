@@ -113,3 +113,21 @@ Fn.MatchFields isIn(Object value)
 ```
 Fn.MatchFields isNotIn(Object value)
 ```
+
+## contains, startsWith, endsWith
+
+Defines a text condition for the current field: the field's text contains, starts with or ends with `text`. Text is compared case-insensitively, as SOQL `LIKE` does, unless [`caseSensitive`](#casesensitive) was called first. A null field value never matches. Throws an `IllegalArgumentException` when `text` is null, or when the field does not hold text.
+
+**Signature**
+```
+Fn.MatchFields contains(String text)
+Fn.MatchFields startsWith(String text)
+Fn.MatchFields endsWith(String text)
+```
+
+**Example**
+```apex
+SObjectCollection.of(accounts).filter(Fn.Match.field(Account.Name).contains('corp'));
+SObjectCollection.of(contacts).filter(Fn.Match.field(Contact.Email).endsWith('@example.com'));
+SObjectCollection.of(opportunities).filter(Fn.Match.field('Account.Name').caseSensitive().startsWith('ACME'));
+```

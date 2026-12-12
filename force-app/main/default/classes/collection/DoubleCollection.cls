@@ -15,6 +15,48 @@ public with sharing class DoubleCollection {
 	}
 
 	/**
+	 * Returns a DoubleCollection of the values of `field` in `records`, in record order, without an intermediate list.
+	 * `records` is read, not kept.
+	 */
+	public static DoubleCollection of(List<SObject> records, Schema.SObjectField field) {
+		Integer size = records.size();
+		List<Double> values = new Double[size];
+		for (Integer i = 0; i < size; i++) {
+			values[i] = (Double) records[i].get(field);
+		}
+		return new DoubleCollection(values);
+	}
+
+	/**
+	 * Returns a DoubleCollection of the values at `relation`, a field or a relation path such as `Account.AnnualRevenue`,
+	 * in record order, without an intermediate list. `records` is read, not kept.
+	 */
+	public static DoubleCollection of(List<SObject> records, String relation) {
+		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
+		Integer size = records.size();
+		List<Double> values = new Double[size];
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				values[i] = (Double) path.read(records[i]);
+			}
+			return new DoubleCollection(values);
+		}
+		// a single field is read directly inside one try; see SObjectCollection.readFailure
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = records[i];
+				values[i] = (Double) current.get(field);
+			}
+		} catch (Exception e) {
+			path.read(current);
+			throw e;
+		}
+		return new DoubleCollection(values);
+	}
+
+	/**
 	 * Takes ownership of `doubles` without copying. Only pass lists built inside this class
 	 * that nothing else holds a reference to.
 	 */

@@ -15,6 +15,48 @@ public with sharing class DecimalCollection {
 	}
 
 	/**
+	 * Returns a DecimalCollection of the values of `field` in `records`, in record order, without an intermediate list.
+	 * `records` is read, not kept.
+	 */
+	public static DecimalCollection of(List<SObject> records, Schema.SObjectField field) {
+		Integer size = records.size();
+		List<Decimal> values = new Decimal[size];
+		for (Integer i = 0; i < size; i++) {
+			values[i] = (Decimal) records[i].get(field);
+		}
+		return new DecimalCollection(values);
+	}
+
+	/**
+	 * Returns a DecimalCollection of the values at `relation`, a field or a relation path such as `Account.AnnualRevenue`,
+	 * in record order, without an intermediate list. `records` is read, not kept.
+	 */
+	public static DecimalCollection of(List<SObject> records, String relation) {
+		Fn.FieldPath path = Fn.path(relation);
+		String field = path.fieldName();
+		Integer size = records.size();
+		List<Decimal> values = new Decimal[size];
+		if (field == null) {
+			for (Integer i = 0; i < size; i++) {
+				values[i] = (Decimal) path.read(records[i]);
+			}
+			return new DecimalCollection(values);
+		}
+		// a single field is read directly inside one try; see SObjectCollection.readFailure
+		SObject current;
+		try {
+			for (Integer i = 0; i < size; i++) {
+				current = records[i];
+				values[i] = (Decimal) current.get(field);
+			}
+		} catch (Exception e) {
+			path.read(current);
+			throw e;
+		}
+		return new DecimalCollection(values);
+	}
+
+	/**
 	 * Takes ownership of `decimals` without copying. Only pass lists built inside this class
 	 * that nothing else holds a reference to.
 	 */

@@ -16,6 +16,19 @@ public with sharing class ObjectCollection {
 	}
 
 	/**
+	 * Returns an ObjectCollection of the results of `fn` for each of `records`, in record order,
+	 * without an intermediate list. `records` is read, not kept.
+	 */
+	public static ObjectCollection of(List<SObject> records, SObjectToObjectFunction fn) {
+		Integer size = records.size();
+		List<Object> mapped = new Object[size];
+		for (Integer i = 0; i < size; i++) {
+			mapped[i] = fn.call(records[i]);
+		}
+		return new ObjectCollection(mapped);
+	}
+
+	/**
 	 * Takes ownership of `objects` without copying. Only pass lists built inside this class
 	 * that nothing else holds a reference to.
 	 */

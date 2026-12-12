@@ -4,6 +4,22 @@ sidebar_position: 3
 
 # DecimalCollection
 
+## of
+
+Returns a collection of `values`, copied, or of the values at `field` or `relation` in `records`. Reading the records directly avoids building a list first. A relation path such as `Account.AnnualRevenue` reads as null when a related record is missing. The records are read, not kept.
+
+**Signature**
+```
+static DecimalCollection of(Iterable<Decimal> values)
+static DecimalCollection of(List<SObject> records, Schema.SObjectField field)
+static DecimalCollection of(List<SObject> records, String relation)
+```
+
+**Example**
+```
+DecimalCollection amounts = DecimalCollection.of(opportunities, Opportunity.Amount);
+```
+
 ## sum
 
 **Signature**

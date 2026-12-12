@@ -1022,4 +1022,161 @@ private class FnTest {
 		System.Assert.areEqual(0, Fn.compareStrings('abc', 'ABC'), 'Text comparison ignores case');
 		System.Assert.areEqual(-1, Fn.compareStrings('abc', 'abd'));
 	}
+
+	// ---- direct field reads in conditions ----
+
+	@IsTest
+	private static void tokenConditionReadsByNameOnAnotherSObjectType() {
+		System.Assert.isTrue(Fn.Match.field(Account.Description).equals('x').call(new Contact(Description = 'x')));
+	}
+
+	@IsTest
+	private static void caseSensitiveTokenConditionStillMatches() {
+		SObjectPredicate exact = Fn.Match.field(Account.Name).caseSensitive().equals('Foo');
+		System.Assert.isTrue(exact.call(new Account(Name = 'Foo')));
+		System.Assert.isFalse(exact.call(new Account(Name = 'foo')));
+	}
+
+	@IsTest
+	private static void singleFieldConditionsReportErrorsAsBefore() {
+		try {
+			Fn.Match.field('Nope').equals(1).call(new Account());
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve'));
+		}
+		try {
+			Fn.Match.field(Account.Name).equals('Foo').call(null);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+	}
+
+	// ---- remembered comparison kind ----
+
+	@IsTest
+	private static void rememberedKindKeepsComparisonsCorrectAcrossRecords() {
+		SObjectPredicate over100 = Fn.Match.field(Account.AnnualRevenue).greaterThan(100);
+		List<Boolean> results = new List<Boolean>();
+		for (Account acc : new List<Account>{
+			new Account(AnnualRevenue = 150), new Account(AnnualRevenue = 50), new Account(), new Account(AnnualRevenue = 100.5)
+		}) {
+			results.add(over100.call(acc));
+		}
+		System.Assert.areEqual(new List<Boolean>{ true, false, false, true }, results);
+	}
+
+	@IsTest
+	private static void textThatLooksLikeAnIdStillComparesAsAnId() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		String shortId = ((String) accountId).left(15);
+		SObjectPredicate matchesId = Fn.Match.field(Account.Description).equals(accountId);
+		// plain text first, so String decides once; the next record's Id-like text must still compare as an Id
+		System.Assert.isFalse(matchesId.call(new Account(Description = 'plain text')));
+		System.Assert.isTrue(matchesId.call(new Account(Description = shortId)));
+	}
+
+	// ---- text matching ----
+
+	@IsTest
+	private static void textMatchingIgnoresCaseByDefault() {
+		Account acc = new Account(Name = 'Acme Corporation');
+		System.Assert.isTrue(Fn.Match.field(Account.Name).contains('CORP').call(acc));
+		System.Assert.isTrue(Fn.Match.field(Account.Name).startsWith('acme').call(acc));
+		System.Assert.isTrue(Fn.Match.field('Name').endsWith('ATION').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).contains('Inc').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).startsWith('Corp').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).endsWith('Acme').call(acc));
+	}
+
+	@IsTest
+	private static void textMatchingCanBeCaseSensitive() {
+		Account acc = new Account(Name = 'Acme Corporation');
+		System.Assert.isTrue(Fn.Match.field(Account.Name).caseSensitive().contains('Corp').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().contains('corp').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().startsWith('acme').call(acc));
+		System.Assert.isFalse(Fn.Match.field(Account.Name).caseSensitive().endsWith('ATION').call(acc));
+	}
+
+	@IsTest
+	private static void textMatchingNeverMatchesNullAndFollowsRelations() {
+		System.Assert.isFalse(Fn.Match.field(Account.Name).contains('a').call(new Account()));
+		System.Assert.isTrue(Fn.Match.field('Account.Name').startsWith('Ac').call(new Opportunity(Account = new Account(Name = 'Acme'))));
+		System.Assert.isFalse(Fn.Match.field('Account.Name').startsWith('Ac').call(new Opportunity()));
+		System.Assert.areEqual(1, SObjectCollection.of(new List<Account>{ new Account(Name = 'Acme'), new Account(Name = 'Globex') })
+			.filter(Fn.Match.field(Account.Name).contains('cm')).size());
+	}
+
+	@IsTest
+	private static void textMatchingRejectsNullTextAndNonTextFields() {
+		try {
+			Fn.Match.field(Account.Name).contains(null);
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Text to match must be a non-null String', e.getMessage());
+		}
+		try {
+			Fn.Match.field(Account.AnnualRevenue).startsWith('1').call(new Account(AnnualRevenue = 100));
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Text matching is only supported for text fields', e.getMessage());
+		}
+	}
+
+	// ---- changedTo / changedFrom ----
+
+	@IsTest
+	private static void changedToMatchesChangesToAValue() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Map<Id, SObject> oldRecords = new Map<Id, SObject>{ accountId => new Account(Id = accountId, Rating = 'Cold') };
+		SObjectPredicate becameHot = Fn.Match.changedTo(Account.Rating, 'Hot', oldRecords);
+		System.Assert.isTrue(becameHot.call(new Account(Id = accountId, Rating = 'Hot')));
+		System.Assert.isTrue(becameHot.call(new Account(Id = accountId, Rating = 'hot')), 'values compare as in equals()');
+		System.Assert.isFalse(becameHot.call(new Account(Id = accountId, Rating = 'Warm')));
+		System.Assert.isFalse(becameHot.call(new Account(Id = accountId, Rating = 'Cold')));
+	}
+
+	@IsTest
+	private static void changedToMatchesNewRecordsWithTheValue() {
+		SObjectPredicate becameHot = Fn.Match.changedTo(Account.Rating, 'Hot', null);
+		System.Assert.isTrue(becameHot.call(new Account(Rating = 'Hot')));
+		System.Assert.isFalse(becameHot.call(new Account(Rating = 'Cold')));
+	}
+
+	@IsTest
+	private static void changedToNullMatchesClearedValues() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Map<Id, SObject> oldRecords = new Map<Id, SObject>{ accountId => new Account(Id = accountId, AnnualRevenue = 10) };
+		System.Assert.isTrue(Fn.Match.changedTo(Account.AnnualRevenue, null, oldRecords).call(new Account(Id = accountId)));
+	}
+
+	@IsTest
+	private static void changedFromMatchesChangesAwayFromAValue() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Map<Id, SObject> oldRecords = new Map<Id, SObject>{ accountId => new Account(Id = accountId, Rating = 'Cold') };
+		SObjectPredicate leftCold = Fn.Match.changedFrom(Account.Rating, 'Cold', oldRecords);
+		System.Assert.isTrue(leftCold.call(new Account(Id = accountId, Rating = 'Warm')));
+		System.Assert.isTrue(leftCold.call(new Account(Id = accountId)));
+		System.Assert.isFalse(leftCold.call(new Account(Id = accountId, Rating = 'Cold')));
+		System.Assert.isFalse(Fn.Match.changedFrom(Account.Rating, 'Hot', oldRecords).call(new Account(Id = accountId, Rating = 'Warm')));
+	}
+
+	@IsTest
+	private static void changedFromNeverMatchesNewRecords() {
+		System.Assert.isFalse(Fn.Match.changedFrom(Account.Rating, 'Cold', null).call(new Account(Rating = 'Warm')));
+		System.Assert.isFalse(Fn.Match.changedFrom(Account.Rating, null, new Map<Id, SObject>()).call(new Account(Rating = 'Warm')));
+	}
+
+	@IsTest
+	private static void changedToAndFromCombine() {
+		Id accountId = TestUtility.getFakeId(Account.SObjectType);
+		Map<Id, SObject> oldRecords = new Map<Id, SObject>{ accountId => new Account(Id = accountId, Rating = 'Cold') };
+		SObjectPredicate coldToHot = Fn.Match.allOf(
+			Fn.Match.changedFrom(Account.Rating, 'Cold', oldRecords),
+			Fn.Match.changedTo(Account.Rating, 'Hot', oldRecords)
+		);
+		System.Assert.isTrue(coldToHot.call(new Account(Id = accountId, Rating = 'Hot')));
+		System.Assert.isFalse(coldToHot.call(new Account(Id = accountId, Rating = 'Warm')));
+	}
 }

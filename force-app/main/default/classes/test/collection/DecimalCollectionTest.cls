@@ -140,4 +140,45 @@ private class DecimalCollectionTest {
 			return false;
 		}
 	}
+
+	@IsTest
+	private static void ofRecordsReadsAField() {
+		List<Account> accounts = new List<Account>{ new Account(AnnualRevenue = 100), new Account(), new Account(AnnualRevenue = 50) };
+		DecimalCollection c = DecimalCollection.of(accounts, Account.AnnualRevenue);
+		System.Assert.areEqual(new List<Decimal>{ 100, null, 50 }, c.asList());
+		System.Assert.areEqual(c.asList(), DecimalCollection.of(accounts, 'AnnualRevenue').asList());
+	}
+
+	@IsTest
+	private static void ofRecordsReadsARelationPath() {
+		List<Opportunity> opportunities = new List<Opportunity>{
+			new Opportunity(Account = new Account(AnnualRevenue = 100)),
+			new Opportunity()
+		};
+		System.Assert.areEqual(new List<Decimal>{ 100, null }, DecimalCollection.of(opportunities, 'Account.AnnualRevenue').asList());
+	}
+
+	@IsTest
+	private static void ofRecordsReportsUnknownFieldsAndNullRecords() {
+		try {
+			DecimalCollection.of(new List<Account>{ new Account() }, 'Nope');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve'));
+		}
+		try {
+			DecimalCollection.of(new List<Account>{ null }, 'AnnualRevenue');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+	}
+
+	@IsTest
+	private static void ofRecordsDoesNotKeepTheList() {
+		List<Account> accounts = new List<Account>{ new Account(AnnualRevenue = 100) };
+		DecimalCollection c = DecimalCollection.of(accounts, Account.AnnualRevenue);
+		accounts.add(new Account(AnnualRevenue = 50));
+		System.Assert.areEqual(1, c.size());
+	}
 }

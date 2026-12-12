@@ -1306,4 +1306,150 @@ private class SObjectCollectionTest {
 		System.Assert.areEqual(2, c.distinctBy('Account.Name').size());
 		System.Assert.areEqual(1, c.filter(Fn.Match.field('Account.Name').equals(null)).size());
 	}
+
+	// ---- single-field String overloads (direct read) ----
+
+	@IsTest
+	private static void singleFieldStringOverloadsMatchTokenOverloads() {
+		SObjectCollection c = SObjectCollection.of(testAccounts());
+		System.Assert.areEqual(c.pluckStrings(Account.Name), c.pluckStrings('Name'));
+		System.Assert.areEqual(c.pluckDecimals(Account.AnnualRevenue), c.pluckDecimals('AnnualRevenue'));
+		System.Assert.areEqual(c.pluckIds(Account.OwnerId), c.pluckIds('OwnerId'));
+		System.Assert.areEqual(c.groupByStrings(Account.Name), c.groupByStrings('Name'));
+		System.Assert.areEqual(c.groupByIds(Account.OwnerId), c.groupByIds('OwnerId'));
+		System.Assert.areEqual(c.indexByDecimals(Account.AnnualRevenue), c.indexByDecimals('AnnualRevenue'));
+		System.Assert.areEqual(c.distinctBy(Account.Name).asList(), c.distinctBy('Name').asList());
+		System.Assert.areEqual(c.sortBy(Account.AnnualRevenue).asList(), c.sortBy('AnnualRevenue').asList());
+		System.Assert.areEqual(400 + 60, c.mapToDecimal('AnnualRevenue').sum().get());
+	}
+
+	@IsTest
+	private static void singleFieldStringOverloadsReportUnknownFields() {
+		SObjectCollection c = SObjectCollection.of(testAccounts());
+		List<String> failures = new List<String>();
+		try { c.pluckStrings('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.groupByStrings('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.indexByStrings('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.distinctBy('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.sortBy('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.mapToDecimal('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		try { c.mapToDouble('Nope'); } catch (IllegalArgumentException e) { failures.add(e.getMessage()); }
+		System.Assert.areEqual(7, failures.size());
+		for (String message : failures) {
+			System.Assert.isTrue(message.startsWith('Cannot resolve'), message);
+		}
+	}
+
+	@IsTest
+	private static void singleFieldStringOverloadsReportNullRecords() {
+		SObjectCollection c = SObjectCollection.of(new List<Account>{ new Account(Name = 'Foo'), null });
+		try {
+			c.pluckStrings('Name');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+		try {
+			c.groupByStrings('Name');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+	}
+
+	@IsTest
+	private static void singleFieldStringOverloadsRethrowWrongTypes() {
+		SObjectCollection c = SObjectCollection.of(testAccounts());
+		try {
+			c.pluckDecimals('Name');
+			System.Assert.fail();
+		} catch (TypeException e) {
+			System.Assert.isNotNull(e.getMessage());
+		}
+	}
+
+	// ---- chunk ----
+
+	@IsTest
+	private static void chunkSplitsRecordsInOrder() {
+		List<Account> accounts = testAccounts();
+		List<SObjectCollection> chunks = SObjectCollection.of(accounts).chunk(3);
+		System.Assert.areEqual(2, chunks.size());
+		System.Assert.areEqual(3, chunks[0].size());
+		System.Assert.areEqual(1, chunks[1].size());
+		System.Assert.areEqual(accounts[0].Id, chunks[0].asList()[0].Id);
+		System.Assert.areEqual(accounts[3].Id, chunks[1].asList()[0].Id);
+	}
+
+	@IsTest
+	private static void chunkOfExactMultipleHasNoEmptyChunk() {
+		List<SObjectCollection> chunks = SObjectCollection.of(testAccounts()).chunk(2);
+		System.Assert.areEqual(2, chunks.size());
+		System.Assert.areEqual(2, chunks[1].size());
+		System.Assert.areEqual(1, SObjectCollection.of(testAccounts()).chunk(10).size());
+	}
+
+	@IsTest
+	private static void chunkOfEmptyCollectionIsEmpty() {
+		System.Assert.isTrue(SObjectCollection.of(new List<Account>()).chunk(5).isEmpty());
+	}
+
+	@IsTest
+	private static void chunkRejectsSizesBelowOne() {
+		for (Integer size : new List<Integer>{ 0, -1, null }) {
+			try {
+				SObjectCollection.of(testAccounts()).chunk(size);
+				System.Assert.fail();
+			} catch (IllegalArgumentException e) {
+				System.Assert.areEqual('Chunk size must be one or more', e.getMessage());
+			}
+		}
+	}
+
+	// ---- children ----
+
+	static Account accountWithContacts(String name, List<String> lastNames) {
+		List<String> contacts = new List<String>();
+		for (String lastName : lastNames) {
+			contacts.add('{"attributes":{"type":"Contact"},"LastName":"' + lastName + '"}');
+		}
+		String body = '{"attributes":{"type":"Account"},"Name":"' + name + '"';
+		if (!lastNames.isEmpty()) {
+			body += ',"Contacts":{"totalSize":' + lastNames.size() + ',"done":true,"records":[' + String.join(contacts, ',') + ']}';
+		}
+		return (Account) System.JSON.deserialize(body + '}', Account.class);
+	}
+
+	@IsTest
+	private static void childrenCollectsChildRecordsInOrder() {
+		SObjectCollection accounts = SObjectCollection.of(new List<Account>{
+			accountWithContacts('First', new List<String>{ 'One', 'Two' }),
+			accountWithContacts('Empty', new List<String>()),
+			accountWithContacts('Second', new List<String>{ 'Three' })
+		});
+		SObjectCollection contacts = accounts.children('Contacts');
+		System.Assert.areEqual(new List<String>{ 'One', 'Two', 'Three' }, contacts.pluckStrings(Contact.LastName));
+	}
+
+	@IsTest
+	private static void childrenOfEmptyCollectionIsEmpty() {
+		System.Assert.isTrue(SObjectCollection.of(new List<Account>()).children('Contacts').isEmpty());
+	}
+
+	@IsTest
+	private static void childrenRejectsUnknownAndBlankRelationships() {
+		SObjectCollection accounts = SObjectCollection.of(new List<Account>{ new Account(Name = 'Foo') });
+		try {
+			accounts.children('Nope');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve child relationship'), e.getMessage());
+		}
+		try {
+			accounts.children(' ');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Relationship name must not be blank', e.getMessage());
+		}
+	}
 }

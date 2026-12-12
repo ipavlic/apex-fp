@@ -134,4 +134,45 @@ private class DoubleCollectionTest {
 			return false;
 		}
 	}
+
+	@IsTest
+	private static void ofRecordsReadsAField() {
+		List<Account> accounts = new List<Account>{ new Account(AnnualRevenue = 100), new Account(), new Account(AnnualRevenue = 50) };
+		DoubleCollection c = DoubleCollection.of(accounts, Account.AnnualRevenue);
+		System.Assert.areEqual(new List<Double>{ 100, null, 50 }, c.asList());
+		System.Assert.areEqual(c.asList(), DoubleCollection.of(accounts, 'AnnualRevenue').asList());
+	}
+
+	@IsTest
+	private static void ofRecordsReadsARelationPath() {
+		List<Opportunity> opportunities = new List<Opportunity>{
+			new Opportunity(Account = new Account(AnnualRevenue = 100)),
+			new Opportunity()
+		};
+		System.Assert.areEqual(new List<Double>{ 100, null }, DoubleCollection.of(opportunities, 'Account.AnnualRevenue').asList());
+	}
+
+	@IsTest
+	private static void ofRecordsReportsUnknownFieldsAndNullRecords() {
+		try {
+			DoubleCollection.of(new List<Account>{ new Account() }, 'Nope');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.isTrue(e.getMessage().startsWith('Cannot resolve'));
+		}
+		try {
+			DoubleCollection.of(new List<Account>{ null }, 'AnnualRevenue');
+			System.Assert.fail();
+		} catch (IllegalArgumentException e) {
+			System.Assert.areEqual('Provided record is null', e.getMessage());
+		}
+	}
+
+	@IsTest
+	private static void ofRecordsDoesNotKeepTheList() {
+		List<Account> accounts = new List<Account>{ new Account(AnnualRevenue = 100) };
+		DoubleCollection c = DoubleCollection.of(accounts, Account.AnnualRevenue);
+		accounts.add(new Account(AnnualRevenue = 50));
+		System.Assert.areEqual(1, c.size());
+	}
 }
