@@ -169,14 +169,12 @@ public with sharing class Fn {
 	private static final Integer SET_BOOLEAN = 0;
 	private static final Integer SET_DATE = 1;
 	private static final Integer SET_DATETIME = 2;
-	private static final Integer SET_DECIMAL = 3;
-	private static final Integer SET_DOUBLE = 4;
+	private static final Integer SET_NUMBER = 3;
 	private static final Integer SET_ID = 5;
-	private static final Integer SET_INTEGER = 6;
-	private static final Integer SET_LONG = 7;
 	private static final Integer SET_STRING = 8;
 
-	// Lists are accepted for IS_IN / NOT_IN and converted once to a Set of the same element type
+	// Lists are accepted for IS_IN / NOT_IN and converted once to a Set of the same element type.
+	// Lists and sets of numbers are handled by numbersOf instead.
 	private static Object toSet(Object value) {
 		if (value instanceof List<Boolean>) {
 			return new Set<Boolean>((List<Boolean>) value);
@@ -184,22 +182,69 @@ public with sharing class Fn {
 			return new Set<Date>((List<Date>) value);
 		} else if (value instanceof List<Datetime>) {
 			return new Set<Datetime>((List<Datetime>) value);
-		} else if (value instanceof List<Decimal>) {
-			return new Set<Decimal>((List<Decimal>) value);
-		} else if (value instanceof List<Double>) {
-			return new Set<Double>((List<Double>) value);
 		} else if (value instanceof List<String>) {
 			// Apex reports a List<String> as instanceof List<Id> (unlike sets), so strings are checked first.
 			// A List<Id> also lands here; its elements are 18-character Ids, the same form as Id field values.
 			return new Set<String>((List<String>) value);
 		} else if (value instanceof List<Id>) {
 			return new Set<Id>((List<Id>) value);
-		} else if (value instanceof List<Integer>) {
-			return new Set<Integer>((List<Integer>) value);
-		} else if (value instanceof List<Long>) {
-			return new Set<Long>((List<Long>) value);
 		}
 		return value;
+	}
+
+	/**
+	 * Numbers in IS_IN / NOT_IN match by value, whatever their type or scale, as in equals():
+	 * 100, 100.0 and 100L all match a field value of 100.00. A Set<Decimal> alone would not, as it tells
+	 * 100 and 100.0 apart, and casting a Decimal field value to match a Set<Integer> throws.
+	 * Candidates are keyed by their Double value, which equal numbers share, so a record costs one lookup.
+	 * Numbers past about 15 significant digits can share a Double without being equal, so a hit is
+	 * confirmed against the exact Decimal values under that key.
+	 * Returns null when `value` is not a list or set of numbers.
+	 */
+	private static Map<Double, List<Decimal>> numbersOf(Object value) {
+		Map<Double, List<Decimal>> numbers = new Map<Double, List<Decimal>>();
+		if (value instanceof List<Decimal>) {
+			// a List<Integer>, List<Long> or List<Double> is also a List<Decimal>; sets are not
+			for (Object candidate : (List<Object>) value) {
+				addNumber(numbers, candidate);
+			}
+		} else if (value instanceof Set<Decimal>) {
+			for (Decimal candidate : (Set<Decimal>) value) {
+				addNumber(numbers, candidate);
+			}
+		} else if (value instanceof Set<Double>) {
+			for (Double candidate : (Set<Double>) value) {
+				addNumber(numbers, candidate);
+			}
+		} else if (value instanceof Set<Integer>) {
+			for (Integer candidate : (Set<Integer>) value) {
+				addNumber(numbers, candidate);
+			}
+		} else if (value instanceof Set<Long>) {
+			for (Long candidate : (Set<Long>) value) {
+				addNumber(numbers, candidate);
+			}
+		} else {
+			return null;
+		}
+		return numbers;
+	}
+
+	private static void addNumber(Map<Double, List<Decimal>> numbers, Object candidate) {
+		Decimal exact;
+		try {
+			exact = (Decimal) candidate;
+		} catch (MathException e) {
+			// a NaN or infinite Double has no Decimal form, and no field value equals it
+			return;
+		}
+		Double key = (Double) candidate;
+		List<Decimal> sameDouble = numbers.get(key);
+		if (sameDouble == null) {
+			sameDouble = new List<Decimal>();
+			numbers.put(key, sameDouble);
+		}
+		sameDouble.add(exact);
 	}
 
 	// Converts the 15-character Ids among candidates to their 18-character form, once per condition.
@@ -680,11 +725,9 @@ public with sharing class Fn {
 		private Set<Boolean> booleanSet;
 		private Set<Date> dateSet;
 		private Set<Datetime> datetimeSet;
-		private Set<Decimal> decimalSet;
-		private Set<Double> doubleSet;
+		// numbers keyed by their Double value; see Fn.numbersOf
+		private Map<Double, List<Decimal>> numberSet;
 		private Set<Id> idSet;
-		private Set<Integer> integerSet;
-		private Set<Long> longSet;
 		private Set<String> stringSet;
 		// 18-character forms of the 15-character Ids in a string set; null when there are none
 		private Set<String> longIdSet;
@@ -726,8 +769,12 @@ public with sharing class Fn {
 
 			Integer kind = Fn.SET_UNSUPPORTED;
 			if (relation == BinaryOperation.IS_IN || relation == BinaryOperation.NOT_IN) {
-				Object candidates = Fn.toSet(value);
-				if (candidates instanceof Set<Boolean>) {
+				Map<Double, List<Decimal>> numbers = Fn.numbersOf(value);
+				Object candidates = numbers == null ? Fn.toSet(value) : null;
+				if (numbers != null) {
+					kind = Fn.SET_NUMBER;
+					this.numberSet = numbers;
+				} else if (candidates instanceof Set<Boolean>) {
 					kind = Fn.SET_BOOLEAN;
 					this.booleanSet = (Set<Boolean>) candidates;
 				} else if (candidates instanceof Set<Date>) {
@@ -736,21 +783,9 @@ public with sharing class Fn {
 				} else if (candidates instanceof Set<Datetime>) {
 					kind = Fn.SET_DATETIME;
 					this.datetimeSet = (Set<Datetime>) candidates;
-				} else if (candidates instanceof Set<Decimal>) {
-					kind = Fn.SET_DECIMAL;
-					this.decimalSet = (Set<Decimal>) candidates;
-				} else if (candidates instanceof Set<Double>) {
-					kind = Fn.SET_DOUBLE;
-					this.doubleSet = (Set<Double>) candidates;
 				} else if (candidates instanceof Set<Id>) {
 					kind = Fn.SET_ID;
 					this.idSet = (Set<Id>) candidates;
-				} else if (candidates instanceof Set<Integer>) {
-					kind = Fn.SET_INTEGER;
-					this.integerSet = (Set<Integer>) candidates;
-				} else if (candidates instanceof Set<Long>) {
-					kind = Fn.SET_LONG;
-					this.longSet = (Set<Long>) candidates;
 				} else if (candidates instanceof Set<String>) {
 					kind = Fn.SET_STRING;
 					this.longIdSet = Fn.longIdsOf((Set<String>) candidates);
@@ -919,19 +954,20 @@ public with sharing class Fn {
 					return this.datetimeSet.contains((Datetime) fieldValue);
 				}
 				when 3 {
-					return this.decimalSet.contains((Decimal) fieldValue);
-				}
-				when 4 {
-					return this.doubleSet.contains((Double) fieldValue);
+					// one lookup by Double value, then an exact check of the few numbers sharing it; see Fn.numbersOf
+					List<Decimal> sameDouble = this.numberSet.get((Double) fieldValue);
+					if (sameDouble != null) {
+						Decimal exact = (Decimal) fieldValue;
+						for (Integer i = 0, size = sameDouble.size(); i < size; i++) {
+							if (sameDouble[i] == exact) {
+								return true;
+							}
+						}
+					}
+					return false;
 				}
 				when 5 {
 					return this.idSet.contains((Id) fieldValue);
-				}
-				when 6 {
-					return this.integerSet.contains((Integer) fieldValue);
-				}
-				when 7 {
-					return this.longSet.contains((Long) fieldValue);
 				}
 				when 8 {
 					if (fieldValue == null) {
@@ -955,31 +991,67 @@ public with sharing class Fn {
 		private final List<String> fieldNames;
 		private final List<Object> fieldValues;
 		private final Integer fieldCount;
+		// related records on the prototype, such as Account on a Contact, which get() cannot read.
+		// A record's related record must match the prototype's by its populated fields; a null entry in
+		// relationshipMatches stands for a related record set to null, which the record's must be too.
+		private final List<String> relationshipNames;
+		private final List<MatchRecordFields> relationshipMatches;
+		private final Integer relationshipCount;
 		// set only by caseSensitive(): isText[i] is true when fieldValues[i] is text that must match exactly
 		private List<Boolean> isText;
 
 		public MatchRecordFields(SObject prototype) {
 			Map<String, Object> populated = prototype.getPopulatedFieldsAsMap();
-			this.fieldNames = new List<String>(populated.keySet());
-			this.fieldCount = this.fieldNames.size();
-			this.fieldValues = new Object[this.fieldCount];
-			for (Integer i = 0; i < this.fieldCount; i++) {
-				this.fieldValues[i] = populated.get(this.fieldNames[i]);
+			this.fieldNames = new List<String>();
+			this.fieldValues = new List<Object>();
+			this.relationshipNames = new List<String>();
+			this.relationshipMatches = new List<MatchRecordFields>();
+			for (String name : populated.keySet()) {
+				Object value = populated.get(name);
+				if (value instanceof SObject) {
+					this.relationshipNames.add(name);
+					this.relationshipMatches.add(new MatchRecordFields((SObject) value));
+				} else if (value == null && isRelationship(prototype, name)) {
+					this.relationshipNames.add(name);
+					this.relationshipMatches.add(null);
+				} else {
+					this.fieldNames.add(name);
+					this.fieldValues.add(value);
+				}
 			}
+			this.fieldCount = this.fieldNames.size();
+			this.relationshipCount = this.relationshipNames.size();
 		}
 
-		private MatchRecordFields(List<String> fieldNames, List<Object> fieldValues) {
+		private MatchRecordFields(List<String> fieldNames, List<Object> fieldValues, List<String> relationshipNames, List<MatchRecordFields> relationshipMatches) {
 			this.fieldNames = fieldNames;
 			this.fieldValues = fieldValues;
 			this.fieldCount = fieldNames.size();
+			this.relationshipNames = relationshipNames;
+			this.relationshipMatches = relationshipMatches;
+			this.relationshipCount = relationshipNames.size();
+		}
+
+		// a populated null is a field set to null, or a related record set to null, which get() rejects
+		private Boolean isRelationship(SObject prototype, String name) {
+			try {
+				prototype.get(name);
+				return false;
+			} catch (SObjectException e) {
+				return true;
+			}
 		}
 
 		/**
-		 * Returns a predicate matching the same fields, comparing text case-sensitively.
+		 * Returns a predicate matching the same fields, comparing text case-sensitively, also on related records.
 		 * Text is compared case-insensitively by default, as in SOQL.
 		 */
 		public MatchRecordFields caseSensitive() {
-			MatchRecordFields sensitive = new MatchRecordFields(this.fieldNames, this.fieldValues);
+			List<MatchRecordFields> sensitiveMatches = new List<MatchRecordFields>();
+			for (MatchRecordFields relationshipMatch : this.relationshipMatches) {
+				sensitiveMatches.add(relationshipMatch == null ? null : relationshipMatch.caseSensitive());
+			}
+			MatchRecordFields sensitive = new MatchRecordFields(this.fieldNames, this.fieldValues, this.relationshipNames, sensitiveMatches);
 			sensitive.isText = new Boolean[this.fieldCount];
 			for (Integer i = 0; i < this.fieldCount; i++) {
 				sensitive.isText[i] = this.fieldValues[i] instanceof String;
@@ -994,12 +1066,19 @@ public with sharing class Fn {
 						return false;
 					}
 				}
-				return true;
+			} else {
+				for (Integer i = 0; i < this.fieldCount; i++) {
+					Object fieldValue = record.get(this.fieldNames[i]);
+					// == ignores case for text, so text that passes it is also compared exactly
+					if (fieldValue != this.fieldValues[i] || (this.isText[i] && !((String) fieldValue).equals((String) this.fieldValues[i]))) {
+						return false;
+					}
+				}
 			}
-			for (Integer i = 0; i < this.fieldCount; i++) {
-				Object fieldValue = record.get(this.fieldNames[i]);
-				// == ignores case for text, so text that passes it is also compared exactly
-				if (fieldValue != this.fieldValues[i] || (this.isText[i] && !((String) fieldValue).equals((String) this.fieldValues[i]))) {
+			for (Integer i = 0; i < this.relationshipCount; i++) {
+				SObject related = record.getSObject(this.relationshipNames[i]);
+				MatchRecordFields relationshipMatch = this.relationshipMatches[i];
+				if (relationshipMatch == null ? related != null : (related == null || !relationshipMatch.call(related))) {
 					return false;
 				}
 			}

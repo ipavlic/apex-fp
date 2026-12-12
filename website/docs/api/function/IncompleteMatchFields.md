@@ -100,14 +100,16 @@ Fn.MatchFields hasValue()
 
 Defines a set membership condition for the current field. `value` has to be a `Set<T>` or a `List<T>`, where `T` is a `Boolean`, `Date`, `Datetime`, `Decimal`, `Double`, `Id`, `Integer`, `Long` or `String`. A list is converted to a set once, when the condition is built. A 15-character Id in a set of strings matches the Id field value with the same Id, which is always 18 characters long. **Other types are not supported and will throw an exception**.
 
-String values are compared case-insensitively. A `Set<String>` or `List<String>` of 15-character Ids does not match 18-character Id field values, so use a `Set<Id>` for those.
+String values are compared case-insensitively.
+
+Numbers are compared by value, as in [`equals`](#equals-alias-eq), whatever their type or scale: `100`, `100.0` and `100L` in a set of `Decimal`, `Double`, `Integer` or `Long` all match a field value of `100.00`, and a `Set<Integer>` can be used with a `Decimal` field such as `Opportunity.Amount`.
 
 **Signature**
 ```
 Fn.MatchFields isIn(Object value)
 ```
 
-## isNotIn (alias `ntIn)
+## isNotIn (alias `notIn`)
 
 **Signature**
 ```

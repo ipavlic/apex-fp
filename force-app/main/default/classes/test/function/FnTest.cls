@@ -24,6 +24,59 @@ private class FnTest {
 	}
 
 	@IsTest
+	static void isInMatchesNumbersByValueWhateverTheirTypeOrScale() {
+		Opportunity hundred = new Opportunity(Amount = 100.00);
+		// sets and lists of every number type match a Decimal field, at any scale, as equals() does
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).equals(100).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{100}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{100.0}).call(new Opportunity(Amount = 100)));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Integer>{100}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Long>{100L}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Double>{100}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new List<Integer>{1, 100}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new List<Decimal>{100.000}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Double>{10.5}).call(new Opportunity(Amount = 10.50)));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Integer>{10}).call(new Opportunity(Amount = 10.5)));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).notIn(new Set<Integer>{100}).call(hundred));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).notIn(new Set<Integer>{100}).call(new Opportunity(Amount = 100.01)));
+		// and an Integer field matches Decimals
+		System.Assert.isTrue(Fn.Match.field(Account.NumberOfEmployees).isIn(new Set<Decimal>{10.0}).call(new Account(NumberOfEmployees = 10)));
+		System.Assert.isFalse(Fn.Match.field(Account.NumberOfEmployees).isIn(new Set<Decimal>{10.5}).call(new Account(NumberOfEmployees = 10)));
+		// a relation path reads the same way
+		System.Assert.isTrue(Fn.Match.field('Account.AnnualRevenue').isIn(new Set<Integer>{5}).call(new Opportunity(Account = new Account(AnnualRevenue = 5.00))));
+	}
+
+	@IsTest
+	static void isInMatchesNullNumbersOnlyWhenTheSetHoldsNull() {
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{null, 1}).call(new Opportunity()));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{1}).call(new Opportunity()));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).notIn(new List<Integer>{1}).call(new Opportunity()));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{null}).call(new Opportunity(Amount = 0)));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{0}).call(new Opportunity(Amount = 0.00)));
+	}
+
+	@IsTest
+	static void isInTellsApartLargeNumbersThatShareADouble() {
+		// these differ in the 18th significant digit, past what a Double holds
+		Decimal first = 12345678901234567.1;
+		Decimal second = 12345678901234567.2;
+		System.Assert.areEqual(first.doubleValue(), second.doubleValue(), 'the test needs numbers that share a Double');
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{first}).call(new Opportunity(Amount = first)));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{first}).call(new Opportunity(Amount = second)));
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Decimal>{first, second}).call(new Opportunity(Amount = second)));
+		Long bigLong = 9007199254740993L;
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Long>{bigLong}).call(new Opportunity(Amount = bigLong)));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Long>{bigLong}).call(new Opportunity(Amount = bigLong - 1)));
+	}
+
+	@IsTest
+	static void isInSkipsNaN() {
+		Double notANumber = Double.valueOf('NaN');
+		System.Assert.isTrue(Fn.Match.field(Opportunity.Amount).isIn(new Set<Double>{notANumber, 3}).call(new Opportunity(Amount = 3)));
+		System.Assert.isFalse(Fn.Match.field(Opportunity.Amount).isIn(new Set<Double>{notANumber}).call(new Opportunity(Amount = 3)));
+	}
+
+	@IsTest
 	static void isInBoolean() {
 		System.Assert.isTrue(new Fn.MatchFields().field(Contact.DoNotCall).isIn(new Set<Boolean>{false}).call(new Contact(DoNotCall = false)));
 		System.Assert.isFalse(new Fn.MatchFields().field(Contact.DoNotCall).isIn(new Set<Boolean>{true}).call(new Contact(DoNotCall = false)));
@@ -500,6 +553,42 @@ private class FnTest {
 		System.Assert.isTrue(exact.call(company));
 		System.Assert.isFalse(exact.call(new Account(Id = accountId, Name = 'Acme', NumberOfEmployees = 6)));
 		System.Assert.isFalse(exact.call(new Account(Id = accountId, NumberOfEmployees = 5)));
+	}
+
+	@IsTest
+	static void recordFieldsMatchesRelatedRecordsByTheirPopulatedFields() {
+		Fn.MatchRecordFields acmeContact = Fn.Match.recordFields(new Contact(LastName = 'Doe', Account = new Account(Name = 'Acme')));
+		System.Assert.isTrue(acmeContact.call(new Contact(LastName = 'Doe', Account = new Account(Name = 'ACME', Industry = 'Tech'))));
+		System.Assert.isFalse(acmeContact.call(new Contact(LastName = 'Doe', Account = new Account(Name = 'Globex'))));
+		System.Assert.isFalse(acmeContact.call(new Contact(LastName = 'Roe', Account = new Account(Name = 'Acme'))));
+		System.Assert.isFalse(acmeContact.call(new Contact(LastName = 'Doe')), 'a missing related record does not match');
+		// related records can nest
+		Fn.MatchRecordFields acmeOwner = Fn.Match.recordFields(new Contact(Account = new Account(Owner = new User(LastName = 'Boss'))));
+		System.Assert.isTrue(acmeOwner.call(new Contact(Account = new Account(Owner = new User(LastName = 'Boss')))));
+		System.Assert.isFalse(acmeOwner.call(new Contact(Account = new Account(Owner = new User(LastName = 'Other')))));
+		System.Assert.isFalse(acmeOwner.call(new Contact(Account = new Account())));
+	}
+
+	@IsTest
+	static void recordFieldsMatchesARelatedRecordSetToNullOnlyWhenTheRecordHasNone() {
+		Contact prototype = new Contact(LastName = 'Doe');
+		prototype.putSObject('Account', null);
+		Fn.MatchRecordFields withoutAccount = Fn.Match.recordFields(prototype);
+		System.Assert.isTrue(withoutAccount.call(new Contact(LastName = 'Doe')));
+		System.Assert.isFalse(withoutAccount.call(new Contact(LastName = 'Doe', Account = new Account(Name = 'Acme'))));
+		// a field set to null still matches a null field value
+		System.Assert.isTrue(Fn.Match.recordFields(new Contact(LastName = 'Doe', Email = null)).call(new Contact(LastName = 'Doe')));
+		System.Assert.isFalse(Fn.Match.recordFields(new Contact(LastName = 'Doe', Email = null)).call(new Contact(LastName = 'Doe', Email = 'a@b.c')));
+	}
+
+	@IsTest
+	static void recordFieldsCaseSensitiveAppliesToRelatedRecords() {
+		Fn.MatchRecordFields insensitive = Fn.Match.recordFields(new Contact(Account = new Account(Name = 'Acme')));
+		Contact shouting = new Contact(Account = new Account(Name = 'ACME'));
+		System.Assert.isTrue(insensitive.call(shouting));
+		System.Assert.isFalse(insensitive.caseSensitive().call(shouting));
+		System.Assert.isTrue(insensitive.caseSensitive().call(new Contact(Account = new Account(Name = 'Acme'))));
+		System.Assert.isTrue(insensitive.call(shouting), 'caseSensitive() should return a copy');
 	}
 
 	// ---- SObjectNotNull ----

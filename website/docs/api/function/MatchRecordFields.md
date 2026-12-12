@@ -4,6 +4,15 @@
 
 Fields that are not populated on the `prototype` are not checked for equality, allowing partial matching. Text is compared case-insensitively, as in SOQL; use [`caseSensitive`](#casesensitive) to compare it exactly.
 
+A related record on the `prototype`, such as `Account` on a `Contact`, matches when the record's related record matches its populated fields in the same way. A record without that related record does not match. A related record set to `null` on the prototype, with `putSObject`, matches only records without one.
+
+```apex
+Fn.MatchRecordFields acmeContact = Fn.Match.recordFields(new Contact(Account = new Account(Name = 'Acme')));
+acmeContact.call(new Contact(Account = new Account(Name = 'Acme', Industry = 'Technology'))); // true
+acmeContact.call(new Contact(Account = new Account(Name = 'Globex'))); // false
+acmeContact.call(new Contact()); // false
+```
+
 ## Constructor
 
 Constructs a `Fn.MatchRecordFields` for a given `prototype`.
