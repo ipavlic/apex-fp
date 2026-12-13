@@ -134,6 +134,43 @@ Returns a collection of the first `n` records, or all records if there are fewer
 SObjectCollection take(Integer n)
 ```
 
+## chunk
+
+Splits the records into consecutive collections of `size` records each, keeping their order. The last collection holds the rest and can be smaller. An empty collection gives an empty list. Throws an `IllegalArgumentException` when `size` is less than one.
+
+**Signature**
+
+```
+List<SObjectCollection> chunk(Integer size)
+```
+
+**Example**
+
+```
+for (SObjectCollection batch : SObjectCollection.of(accounts).chunk(200)) {
+	callout(batch.asList());
+}
+```
+
+## children
+
+Returns the child records of every record under `relationshipName`, such as `Contacts` on Accounts queried with a subquery, as one collection: the first record's children in order, then the next record's. Records without children for the relationship add nothing. Throws an `IllegalArgumentException` when the name is blank or is not a child relationship of the records.
+
+**Signature**
+
+```
+SObjectCollection children(String relationshipName)
+```
+
+**Example**
+
+```
+List<Account> accounts = [SELECT Id, (SELECT Id, Email FROM Contacts) FROM Account];
+List<String> emails = SObjectCollection.of(accounts)
+	.children('Contacts')
+	.pluckStrings(Contact.Email);
+```
+
 ## partition
 
 Splits the collection in a single pass into records that satisfy `predicate` (`matching`) and records that do not (`rest`). Both keep the original order.

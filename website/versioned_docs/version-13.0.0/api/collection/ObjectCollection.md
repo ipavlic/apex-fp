@@ -1,5 +1,15 @@
 # ObjectCollection
 
+## of
+
+Returns a collection of `objects`, copied, or of the results of `fn` for each of `records`, in order. Mapping the records directly avoids building a list first. The records are read, not kept. `SObjectCollection.mapAll` with an `SObjectToObjectFunction` returns the same collection.
+
+**Signature**
+```
+static ObjectCollection of(Iterable<Object> objects)
+static ObjectCollection of(List<SObject> records, SObjectToObjectFunction fn)
+```
+
 ## asList
 
 Returns objects in the collection as a list.
